@@ -8,6 +8,8 @@ export interface Env {
   CF_ACCOUNT_ID?: string;
   CF_API_TOKEN?: string;
   DASHBOARD_PASSWORD?: string;
+  DASHBOARD_SESSION_KEY?: string;
+  LOGIN_ATTEMPTS: { limit(options: { key: string }): Promise<{ success: boolean }> };
   DEMO_MODE?: string;
   ACCOUNT_NAME?: string;
   PROJECTS?: unknown;

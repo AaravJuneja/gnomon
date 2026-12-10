@@ -67,6 +67,46 @@ body {
   display: none !important;
 }
 
+.signin {
+  width: min(360px, calc(100% - 48px));
+  margin: auto;
+  padding: 48px 0;
+}
+
+.signin img {
+  display: block;
+  margin-bottom: 14px;
+}
+
+.signin > p {
+  color: var(--text-2);
+}
+
+.signin form {
+  display: grid;
+  gap: 8px;
+  margin-top: 26px;
+}
+
+.signin input {
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--bg-raise);
+  color: inherit;
+  font: inherit;
+}
+
+.signin button {
+  justify-self: start;
+  margin-top: 6px;
+}
+
+.signin__error {
+  color: var(--fail);
+}
+
 h1,
 h2,
 p,

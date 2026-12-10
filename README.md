@@ -16,8 +16,8 @@ Open [localhost:8787](http://localhost:8787). Demo mode uses sample data and nee
 ## Connect an account
 
 1. Create a [custom API token](https://developers.cloudflare.com/analytics/graphql-api/getting-started/authentication/api-token-auth/) scoped to your account. Grant **Account Analytics: Read**. Add **Workers Metadata Read-Only** to list deployed Workers even when they have no recent traffic.
-2. Copy `.dev.vars.example` to `.dev.vars`. Fill in your account ID, token, and a random dashboard password of at least 24 characters. Generate one with `openssl rand -hex 24`.
-3. Run `bun run dev:live`. Sign in as `tracker` with that dashboard password.
+2. Copy `.dev.vars.example` to `.dev.vars`. Fill in your account ID, token, and dashboard password. Generate a separate `DASHBOARD_SESSION_KEY` with `openssl rand -hex 32`.
+3. Run `bun run dev:live`. Sign in with the dashboard password.
 
 To host it on Cloudflare, use the same secrets file with Wrangler. Only use a trusted local file, since Wrangler uploads its contents as secrets.
 

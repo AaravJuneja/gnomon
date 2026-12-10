@@ -1,4 +1,5 @@
 CF_ACCOUNT_ID=your-32-character-account-id
 CF_API_TOKEN=your-account-analytics-read-token
-# Generate with: openssl rand -hex 24
 DASHBOARD_PASSWORD=
+# Generate with: openssl rand -hex 32
+DASHBOARD_SESSION_KEY=

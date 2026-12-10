@@ -13,6 +13,9 @@
     "binding": "ASSETS",
     "run_worker_first": true
   },
+  "ratelimits": [
+    { "name": "LOGIN_ATTEMPTS", "namespace_id": "160925318", "simple": { "limit": 5, "period": 60 } }
+  ],
   "vars": {
     "ACCOUNT_NAME": "Cloudflare",
     "PROJECTS": []

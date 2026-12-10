@@ -1,11 +1,12 @@
+import { gate } from "./auth";
 import { collectAnalytics, collectWorkerNames, type Analytics } from "./cloudflare";
 import { readProjects, type Env } from "./config";
 import { demoSnapshot } from "./demo";
 import { usage, utcWindow, type Snapshot } from "./usage";
 
 const securityHeaders = {
-  "Content-Security-Policy": "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
-  "Referrer-Policy": "no-referrer",
+  "Content-Security-Policy": "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+  "Referrer-Policy": "same-origin",
   "X-Content-Type-Options": "nosniff",
   "Cache-Control": "private, no-store",
 };
@@ -14,16 +15,10 @@ function error(status: number, message: string, headers: Record<string, string> 
   return Response.json({ error: message }, { status, headers: { ...securityHeaders, ...headers } });
 }
 
-async function authenticated(request: Request, password: string) {
-  const header = request.headers.get("Authorization");
-  if (!header || !/^Basic /i.test(header)) return false;
-  const encode = new TextEncoder();
-  const [actual, expected] = await Promise.all([
-    crypto.subtle.digest("SHA-256", encode.encode(header.slice(6))),
-    crypto.subtle.digest("SHA-256", encode.encode(btoa(`tracker:${password}`))),
-  ]);
-  const expectedBytes = new Uint8Array(expected);
-  return new Uint8Array(actual).reduce((difference, byte, i) => difference | (byte ^ expectedBytes[i]), 0) === 0;
+function secured(response: Response, method: string) {
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(securityHeaders)) headers.set(name, value);
+  return new Response(method === "HEAD" ? null : response.body, { status: response.status, headers });
 }
 
 let last: { accountId: string; now: Date; analytics: Analytics; workerNames: string[]; expiresAt: number } | undefined;
@@ -56,14 +51,8 @@ export default {
     }
     const demo = env.DEMO_MODE === "true";
     if (!demo) {
-      if (!env.DASHBOARD_PASSWORD || !/^[!-~]{24,}$/.test(env.DASHBOARD_PASSWORD)) {
-        return error(503, "Set a random DASHBOARD_PASSWORD of at least 24 printable characters.");
-      }
-      if (!await authenticated(request, env.DASHBOARD_PASSWORD)) {
-        return error(401, "Sign in with username tracker and your dashboard password.", {
-          "WWW-Authenticate": 'Basic realm="Cloudflare Free usage", charset="UTF-8"',
-        });
-      }
+      const signIn = await gate(request, url, env);
+      if (signIn) return secured(signIn, request.method);
     }
     if (request.method !== "GET" && request.method !== "HEAD") {
       return error(405, "Method not allowed.", { Allow: "GET, HEAD" });
@@ -95,8 +84,6 @@ export default {
       response = await env.ASSETS.fetch(request);
     }
 
-    const headers = new Headers(response.headers);
-    for (const [name, value] of Object.entries(securityHeaders)) headers.set(name, value);
-    return new Response(request.method === "HEAD" ? null : response.body, { status: response.status, headers });
+    return secured(response, request.method);
   },
 };

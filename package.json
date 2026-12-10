@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev --ip 127.0.0.1 --var DEMO_MODE:true",
-    "dev:live": "wrangler dev --ip 127.0.0.1",
+    "dev": "wrangler dev --ip 127.0.0.1 --infer-origin-from-routes=false --var DEMO_MODE:true",
+    "dev:live": "wrangler dev --ip 127.0.0.1 --infer-origin-from-routes=false",
     "deploy": "wrangler deploy",
     "check": "tsc --noEmit"
   },
