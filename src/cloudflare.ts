@@ -45,13 +45,19 @@ async function collectRows(dataset: Dataset, accountId: string, token: string, s
     } }
   }`;
 
+  const account = await queryAccount<{ rows?: Row[] }>(query, token, { account: accountId, start, end });
+  const rows = account?.rows;
+  return Array.isArray(rows) && rows.length < rowLimit ? rows : null;
+}
+
+async function queryAccount<T>(query: string, token: string, variables: Record<string, string>): Promise<T | null> {
   try {
     const response = await fetch(`${api}/graphql`, {
       method: "POST",
       redirect: "manual",
       signal: AbortSignal.timeout(12_000),
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ query, variables: { account: accountId, start, end } }),
+      body: JSON.stringify({ query, variables }),
     });
     if (!response.ok) {
       await response.body?.cancel();
@@ -59,10 +65,9 @@ async function collectRows(dataset: Dataset, accountId: string, token: string, s
     }
     const result = await response.json() as {
       errors?: unknown[] | null;
-      data?: { viewer?: { accounts?: { rows?: Row[] }[] } };
+      data?: { viewer?: { accounts?: T[] } };
     };
-    const rows = result.data?.viewer?.accounts?.[0]?.rows;
-    return !result.errors?.length && Array.isArray(rows) && rows.length < rowLimit ? rows : null;
+    return result.errors?.length ? null : result.data?.viewer?.accounts?.[0] ?? null;
   } catch {
     return null;
   }
@@ -87,6 +92,28 @@ export async function collectDurableDays(accountId: string, token: string, start
     return [key, rows?.every(row => row.dimensions?.namespaceId && row.dimensions.date) ? rows : null];
   }));
   return Object.fromEntries(results) as DurableAnalytics;
+}
+
+export async function durableHistoryLimits(accountId: string, token: string) {
+  const nodes = Object.values(durableDatasets).map(dataset => dataset.node);
+  const query = `query DurableHistoryLimits($account: string!) {
+    viewer { accounts(filter: {accountTag: $account}) {
+      settings { ${nodes.map(node => `${node} { enabled notOlderThan maxDuration }`).join(" ")} }
+    } }
+  }`;
+  type Limit = { enabled: boolean; notOlderThan: number; maxDuration: number };
+  const account = await queryAccount<{ settings?: Record<string, Limit> }>(query, token, { account: accountId });
+  const limits = nodes.map(node => {
+    const limit = account?.settings?.[node];
+    if (!limit?.enabled || !Number.isFinite(limit.notOlderThan) || !Number.isFinite(limit.maxDuration)) {
+      throw new Error("Could not determine Cloudflare's Durable Object history limits.");
+    }
+    return limit;
+  });
+  return {
+    retentionMs: 1000 * Math.min(...limits.map(limit => limit.notOlderThan)),
+    querySpanMs: 1000 * Math.min(...limits.map(limit => limit.maxDuration)),
+  };
 }
 
 async function collectInventory<T>(accountId: string, token: string, path: string, pageSize: number): Promise<T[] | null> {

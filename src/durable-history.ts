@@ -1,5 +1,5 @@
 import { createClient, type InStatement } from "@libsql/client/web";
-import { collectDurableDays, collectDurableNamespaces, type DurableAnalytics, type DurableNamespace } from "./cloudflare";
+import { collectDurableDays, collectDurableNamespaces, durableHistoryLimits, type DurableAnalytics, type DurableNamespace } from "./cloudflare";
 import { readDurableRelays, type DurableRelay, type Env } from "./config";
 import { dayMs, durableNamespaceIds, durableTotals, utcMidnight } from "./usage";
 
@@ -14,7 +14,7 @@ export type DurableHistory = {
 
 const accountScope = "account";
 const backfillDays = 7;
-const visibleDays = 30;
+const visibleDays = 90;
 
 function relayScope({ worker, className }: DurableRelay) {
   return JSON.stringify([worker, className]);
@@ -35,19 +35,18 @@ function database(env: HistoryEnv) {
 }
 
 export function durableDailyRows(analytics: DurableAnalytics, namespaces: DurableNamespace[] | null,
-  relays: DurableRelay[], now: Date): DailyRow[] {
+  relays: DurableRelay[], start: number, end: number): DailyRow[] {
   if (analytics.durableInvocations === null && analytics.durablePeriodic === null) {
     throw new Error("Cloudflare Durable Object history is temporarily unavailable.");
   }
 
-  const end = utcMidnight(now);
   const series = relays.flatMap(relay => {
     const ids = durableNamespaceIds(namespaces, relay);
     return ids?.size ? [{ scope: relayScope(relay), ids }] : [];
   });
 
-  return Array.from({ length: backfillDays }, (_, index) => {
-    const day = dateAt(end - (backfillDays - index) * dayMs);
+  return Array.from({ length: (end - start) / dayMs }, (_, index) => {
+    const day = dateAt(start + index * dayMs);
     return [
       { scope: accountScope, day, ...durableTotals(analytics, undefined, day) },
       ...series.map(({ scope, ids }) => ({ scope, day, ...durableTotals(analytics, ids, day) })),
@@ -55,7 +54,7 @@ export function durableDailyRows(analytics: DurableAnalytics, namespaces: Durabl
   }).flat();
 }
 
-export async function saveDailyDurableUsage(env: HistoryEnv, now: Date) {
+export async function saveDailyDurableUsage(env: HistoryEnv, now: Date, { all = false } = {}) {
   const { CF_ACCOUNT_ID: accountId, CF_API_TOKEN: token } = env;
   if (!accountId || !/^[0-9a-f]{32}$/i.test(accountId) || !token) {
     throw new Error("Set Cloudflare and Turso credentials to record daily Durable Object usage.");
@@ -66,11 +65,14 @@ export async function saveDailyDurableUsage(env: HistoryEnv, now: Date) {
     const relays = readDurableRelays(env.DURABLE_RELAYS);
     const end = utcMidnight(now);
     const collectedAt = new Date().toISOString();
-    const [analytics, namespaces] = await Promise.all([
-      collectDurableDays(accountId, token, new Date(end - backfillDays * dayMs).toISOString(), new Date(end).toISOString()),
+    const [limits, namespaces] = await Promise.all([
+      all ? durableHistoryLimits(accountId, token) : null,
       relays.length ? collectDurableNamespaces(accountId, token) : null,
     ]);
-    const rows = durableDailyRows(analytics, namespaces, relays, now);
+    // The UTC day containing the retention cutoff may have an incomplete total.
+    const start = limits ? Math.ceil((Date.now() - limits.retentionMs) / dayMs) * dayMs : end - backfillDays * dayMs;
+    const span = limits ? Math.min(backfillDays, Math.floor(limits.querySpanMs / dayMs)) * dayMs : backfillDays * dayMs;
+    if (span < dayMs || start >= end) throw new Error("Cloudflare does not provide a full UTC day of Durable Object history.");
     const sql = `INSERT INTO durable_daily
       (account_id, scope, day, requests, active_seconds, duration_gb_seconds, outbound_requests, collected_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -81,14 +83,23 @@ export async function saveDailyDurableUsage(env: HistoryEnv, now: Date) {
         outbound_requests = COALESCE(excluded.outbound_requests, durable_daily.outbound_requests),
         collected_at = excluded.collected_at
       WHERE excluded.collected_at >= durable_daily.collected_at`;
-    const statements: InStatement[] = rows.map(row => ({ sql, args: [
-      accountId, row.scope, row.day, row.requests, row.activeSeconds, row.duration, row.outbound, collectedAt,
-    ] }));
-    await client.batch(statements, "write");
-    if (rows.some(row => Object.values(row).includes(null)) || (relays.length && namespaces === null)) {
+    let count = 0;
+    let partial = relays.length > 0 && namespaces === null;
+    for (let from = start; from < end; from += span) {
+      const to = Math.min(from + span, end);
+      const analytics = await collectDurableDays(accountId, token, new Date(from).toISOString(), new Date(to).toISOString());
+      const rows = durableDailyRows(analytics, namespaces, relays, from, to);
+      const statements: InStatement[] = rows.map(row => ({ sql, args: [
+        accountId, row.scope, row.day, row.requests, row.activeSeconds, row.duration, row.outbound, collectedAt,
+      ] }));
+      await client.batch(statements, "write");
+      count += rows.length;
+      partial ||= rows.some(row => Object.values(row).includes(null));
+    }
+    if (partial) {
       throw new Error("Saved partial Durable Object history. Some Cloudflare metrics or relay inventory were unavailable.");
     }
-    return rows.length;
+    return count;
   } finally {
     client.close();
   }

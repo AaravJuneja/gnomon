@@ -69,7 +69,7 @@ With history enabled, each relay card also lists its past days below today's cou
 
 ## Keep daily Durable Object history
 
-Gnomon can store one row per completed UTC day in a [Turso Cloud](https://docs.turso.tech/) database. The Durable Objects section then shows the last 30 completed days for the account and for each relay: inbound requests, outbound subrequests, active time, and metered GB-s. A project view lists only that project's relays. Without a database, the dashboard shows today only and everything else works the same.
+Gnomon can store one row per completed UTC day in a [Turso Cloud](https://docs.turso.tech/) database. The Durable Objects section shows up to 90 completed days for the account and for each relay: inbound requests, outbound subrequests, active time, and metered GB-s. A project view lists only that project's relays. Without a database, the dashboard shows today only and everything else works the same.
 
 1. Install the [Turso CLI](https://docs.turso.tech/cli/installation) and sign in.
 
@@ -93,12 +93,13 @@ Gnomon can store one row per completed UTC day in a [Turso Cloud](https://docs.t
 
 4. Add the URL as `TURSO_DATABASE_URL` and the token as `TURSO_AUTH_TOKEN` in `.dev.vars`. Deploying with `--secrets-file .dev.vars` uploads them as Worker secrets with the rest. To add them to a Worker that is already deployed, run `bunx wrangler secret put TURSO_DATABASE_URL` and `bunx wrangler secret put TURSO_AUTH_TOKEN`.
 
-A cron trigger runs at 02:15 UTC. Each run reads the last 7 completed UTC days from Cloudflare and upserts them, so a missed run catches up and late analytics are corrected. The dashboard reads the 30 most recent completed days; today stays in the live counters. Older rows stay in the database.
+A cron trigger runs at 02:15 UTC. Each run reads the last 7 completed UTC days from Cloudflare and upserts them, so a missed run catches up and late analytics are corrected. The dashboard shows seven rows by default; select **Show all** to see the rest of the 90-day view. Today stays in the live counters, and rows older than 90 days stay in the database.
 
-To fill the table now, run the same seven-day backfill locally. It reads `.dev.vars`.
+To fill the table now, run a backfill locally. It reads `.dev.vars`. Pass `--all` to import every full UTC day still available in both Cloudflare Durable Object datasets for the account.
 
 ```sh
 bun run history:backfill
+bun run history:backfill --all
 ```
 
 Stored values are observed analytics, not billing records. Account outbound counts every Durable Object subrequest on the account. A relay's outbound counts every subrequest from its namespace, so it matches the upstream label only when the relay calls that one upstream. A missing value appears as “No data”.

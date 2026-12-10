@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readProjects } from "../src/config";
 import { demoSnapshot } from "../src/demo";
 import { durableDailyRows } from "../src/durable-history";
-import { usage } from "../src/usage";
+import { dayMs, usage } from "../src/usage";
 
 function sample() {
   return demoSnapshot(new Date("2026-12-31T23:59:29Z"));
@@ -88,7 +88,7 @@ test("Durable Object allowances include all namespaces while relay counts follow
 });
 
 test("daily Durable Object records exclude the current UTC day and preserve unavailable metrics", () => {
-  const { durableNamespaces, durableRelays, now } = sample();
+  const { durableNamespaces, durableRelays } = sample();
   const dimensions = { namespaceId: "resize-relay", date: "2026-12-30" };
   const analytics = {
     durableInvocations: null,
@@ -97,13 +97,16 @@ test("daily Durable Object records exclude the current UTC day and preserve unav
       { dimensions: { ...dimensions, date: "2026-12-31" }, sum: { subrequests: 99 } },
     ],
   };
-  const rows = durableDailyRows(analytics, durableNamespaces, durableRelays, now);
+  const start = Date.parse("2026-12-24T00:00:00Z");
+  const end = Date.parse("2026-12-31T00:00:00Z");
+  const rows = durableDailyRows(analytics, durableNamespaces, durableRelays, start, end);
   expect(rows).toHaveLength(14);
   expect(rows[0]).toMatchObject({ day: "2026-12-24", requests: null, duration: 0, outbound: 0 });
   expect(rows.at(-1)).toEqual({
     day: "2026-12-30", scope: '["image-resize-jobs","ResizeRelay"]', requests: null, duration: 0.448, activeSeconds: 3.5, outbound: 4,
   });
-  expect(durableDailyRows(analytics, null, durableRelays, now).map(row => row.scope)).toEqual(Array(7).fill("account"));
+  const tail = durableDailyRows(analytics, null, durableRelays, end - 2 * dayMs, end);
+  expect(tail.map(row => [row.scope, row.day])).toEqual([["account", "2026-12-29"], ["account", "2026-12-30"]]);
 });
 
 test("Durable Object history keeps account totals and filters relay histories by project", () => {
