@@ -2,7 +2,7 @@
 
 A small dashboard for Cloudflare Free limits. See today's usage and UTC reset, seven days of Worker requests, and which projects are using the shared allowance.
 
-Runs on one Worker with static assets. No database, cron jobs, billing APIs, or paid services to enable.
+Runs on one Worker with static assets. The core tracker needs no database, billing APIs, or paid services. [Daily Durable Object history](#keep-daily-durable-object-history) is optional: it stores past days in a Turso database from a daily cron trigger, which does nothing until the database is set.
 
 ## Try it
 
@@ -11,7 +11,7 @@ bun install
 bun run dev
 ```
 
-Open [localhost:8787](http://localhost:8787). Demo mode uses sample data and needs no Cloudflare credentials.
+Open [localhost:8787](http://localhost:8787). Demo mode uses sample data and needs no Cloudflare credentials. Its Durable Object history is illustrative and labeled that way.
 
 ## Connect an account
 
@@ -64,6 +64,44 @@ The tracker refreshes every five minutes while visible and on demand. The server
 ### Durable Object relays
 
 Add `{ "worker": "my-worker", "className": "MyRelay", "upstream": "My origin" }` to `DURABLE_RELAYS` in `wrangler.jsonc` to track a relay class. Gnomon finds its namespace automatically. It shows today's inbound requests, outbound subrequests, cumulative active time, and metered duration. The upstream name labels the namespace's outbound total. Cloudflare does not split that total by hostname, so use this label for relays that call a single upstream. These totals are useful for comparing traffic during a controlled test; they do not measure concurrent viewers or time from an upstream update to the browser.
+
+With history enabled, each relay card also lists its past days below today's counters.
+
+## Keep daily Durable Object history
+
+Gnomon can store one row per completed UTC day in a [Turso Cloud](https://docs.turso.tech/) database. The Durable Objects section then shows the last 30 completed days for the account and for each relay: inbound requests, outbound subrequests, active time, and metered GB-s. A project view lists only that project's relays. Without a database, the dashboard shows today only and everything else works the same.
+
+1. Install the [Turso CLI](https://docs.turso.tech/cli/installation) and sign in.
+
+   ```sh
+   turso auth login
+   ```
+
+2. Create the database and apply the schema. If your organization has more than one group, add `--group <group-name>` to the create command.
+
+   ```sh
+   turso db create gnomon-usage
+   turso db shell gnomon-usage "$(cat schema.sql)"
+   ```
+
+3. Print the database URL, then create a token for this database that can only read, add, and update rows in the `durable_daily` table.
+
+   ```sh
+   turso db show gnomon-usage --url
+   turso db tokens create gnomon-usage -p durable_daily:data_read,data_add,data_update
+   ```
+
+4. Add the URL as `TURSO_DATABASE_URL` and the token as `TURSO_AUTH_TOKEN` in `.dev.vars`. Deploying with `--secrets-file .dev.vars` uploads them as Worker secrets with the rest. To add them to a Worker that is already deployed, run `bunx wrangler secret put TURSO_DATABASE_URL` and `bunx wrangler secret put TURSO_AUTH_TOKEN`.
+
+A cron trigger runs at 02:15 UTC. Each run reads the last 7 completed UTC days from Cloudflare and upserts them, so a missed run catches up and late analytics are corrected. The dashboard reads the 30 most recent completed days; today stays in the live counters. Older rows stay in the database.
+
+To fill the table now, run the same seven-day backfill locally. It reads `.dev.vars`.
+
+```sh
+bun run history:backfill
+```
+
+Stored values are observed analytics, not billing records. Account outbound counts every Durable Object subrequest on the account. A relay's outbound counts every subrequest from its namespace, so it matches the upstream label only when the relay calls that one upstream. A missing value appears as “No data”.
 
 ## Development
 

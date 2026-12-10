@@ -1,8 +1,9 @@
 import { h, icon } from './js/dom.js';
-import { MINUTE, ago, decimal, duration, full, utcClock, utcStamp } from './js/format.js';
+import { MINUTE, ago, duration, utcClock, utcStamp } from './js/format.js';
 import { COMPUTE_ID, normalize } from './js/model.js';
 import { computeDial, metricRow, updateDayHand } from './js/gauges.js';
 import { historyChart } from './js/history.js';
+import { accountHistory, historyUnavailable, relayCards } from './js/durable.js';
 import { projectsTable, workersTable } from './js/tables.js';
 
 const AUTO_REFRESH_MS = 5 * MINUTE;
@@ -17,6 +18,7 @@ const els = {
   select: $('project-select'),
   refresh: $('refresh'),
 };
+const loader = $('usage-loader');
 
 const state = {
   project: readProjectFromUrl(),
@@ -127,10 +129,7 @@ function renderChrome() {
   if (data) {
     els.badge.hidden = false;
     els.badge.className = `badge badge--${data.mode}`;
-    els.badge.replaceChildren(
-      data.mode === 'live' ? h('span', { class: 'badge__dot', 'aria-hidden': 'true' }) : icon('flask'),
-      data.mode === 'live' ? 'Live' : 'Sample data',
-    );
+    els.badge.replaceChildren(...(data.mode === 'live' ? ['Live data'] : [icon('flask'), 'Sample data']));
     els.badge.title = data.mode === 'live' ? 'Reading your Cloudflare account' : 'Generated numbers, not your account';
   }
 
@@ -205,13 +204,6 @@ function empty(text, ...extra) {
   return h('div', { class: 'empty' }, h('p', null, text), ...extra);
 }
 
-function skeleton() {
-  return h('div', { class: 'skeleton', 'aria-hidden': 'true' },
-    h('div', { class: 'skeleton__dial' }),
-    h('div', { class: 'skeleton__rows' }, Array.from({ length: 6 }, () => h('div', { class: 'skeleton__row' }))),
-  );
-}
-
 function renderSummary(data) {
   const project = data.project ? data.projects.find((p) => p.id === data.project) : null;
   const projectName = project?.name ?? data.project;
@@ -275,11 +267,18 @@ function renderData(data) {
   }
 
   if (durable.length) {
+    const past = data.durableHistory;
+    const illustrative = data.mode !== 'live';
+    const relays = relayCards(data.durableRelays, past, { illustrative });
     nodes.push(section('durable-title', 'Durable Objects', 'Daily Free limits shared by the account.',
       h('ul', { class: 'metrics durable-quotas' }, durable.map((metric) => metricRow(metric, ctx))),
       h('p', { class: 'block__sub durable-note' },
-        'Duration is weighted by memory in GB-s. The observed request count includes WebSocket messages before Cloudflare’s metering adjustment.'),
-      data.durableRelays.map(renderRelay),
+        'Duration is weighted by memory in GB-s. The observed request count includes WebSocket messages before Cloudflare’s metering adjustment. ',
+        'Past days are observed totals, not billing records or counts of concurrent viewers.'),
+      past === null
+        ? (projectSelected && !relays.length ? null : historyUnavailable())
+        : projectSelected ? null : accountHistory(past.account, { illustrative }),
+      relays,
     ));
   }
 
@@ -310,35 +309,6 @@ function renderData(data) {
   return nodes;
 }
 
-function renderRelay(relay) {
-  const stateMessage = relay.state === 'not-deployed'
-    ? 'Waiting for the Durable Object namespace to be deployed.'
-    : relay.state !== 'deployed' ? 'Cloudflare namespace inventory is unavailable.' : null;
-  const seconds = relay.activeSeconds;
-  const remainder = seconds === null ? 0 : Math.floor(seconds) % 60;
-  const active = seconds === null ? null : seconds < 60 ? `${decimal(seconds)} s` :
-    `${duration(seconds * 1000)}${remainder ? ` ${remainder}s` : ''}`;
-  const stats = [
-    ['Inbound requests', full(relay.requests)],
-    [`Outbound to ${relay.upstream}`, full(relay.outbound)],
-    ['Active time', active],
-    ['Metered duration', relay.duration === null ? null : `${decimal(relay.duration)} GB-s`],
-  ];
-
-  return h('article', { class: 'relay' },
-    h('div', { class: 'relay__head' },
-      h('h3', { class: 'block__title' }, relay.className),
-      h('span', { class: 'block__sub' }, relay.worker),
-    ),
-    stateMessage ? h('p', { class: 'block__sub' }, stateMessage) : h('dl', { class: 'relay__stats' },
-      stats.map(([label, value]) => h('div', null,
-        h('dt', { class: 'block__sub' }, label),
-        h('dd', { class: value === null ? 'null' : 'num' }, value ?? 'No data'),
-      )),
-    ),
-  );
-}
-
 function render() {
   const active = document.activeElement;
   const focusKey = active && els.app.contains(active) ? active.dataset.key : null;
@@ -347,13 +317,16 @@ function render() {
   let nodes;
   if (state.data) {
     nodes = renderData(state.data);
-  } else if (state.error) {
+  } else if (state.error && !state.loading) {
     nodes = [h('div', { class: 'summary' }, h('div', { class: 'summary__lead' },
       h('h1', { class: 'summary__title' }, 'Cloudflare usage'))), noticeError(state.error, { stale: null })];
+  } else if (loader.parentElement === els.app) {
+    // Keep the first paint loader in place so its animation does not restart.
+    nodes = null;
   } else {
-    nodes = [h('p', { class: 'loading-line' }, 'Loading usage from the API'), skeleton()];
+    nodes = [loader];
   }
-  els.app.replaceChildren(...nodes);
+  if (nodes) els.app.replaceChildren(...nodes);
 
   if (focusKey) {
     const next = els.app.querySelector(`[data-key="${CSS.escape(focusKey)}"]`);

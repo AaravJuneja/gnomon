@@ -70,6 +70,21 @@ export function normalize(raw) {
       }))
     : [];
 
+  const rawHistory = raw.durableHistory && typeof raw.durableHistory === 'object' ? raw.durableHistory : null;
+  const durableHistory = rawHistory
+    ? {
+        account: durableDays(rawHistory.account),
+        relays: Array.isArray(rawHistory.relays)
+          ? rawHistory.relays.filter((relay) => relay && typeof relay.className === 'string').map((relay) => ({
+              worker: str(relay.worker),
+              className: relay.className,
+              upstream: str(relay.upstream),
+              days: durableDays(relay.days),
+            }))
+          : [],
+      }
+    : null;
+
   return {
     mode: raw.mode === 'live' ? 'live' : 'demo',
     generatedAt: Number.isFinite(generatedAt) ? generatedAt : now,
@@ -82,8 +97,26 @@ export function normalize(raw) {
     history,
     workers,
     durableRelays,
+    durableHistory,
     warnings: Array.isArray(raw.warnings) ? raw.warnings.filter((w) => typeof w === 'string' && w.trim()) : [],
   };
+}
+
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Stored completed UTC days, newest first. Missing values stay null. */
+function durableDays(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((d) => d && typeof d.day === 'string' && DAY_KEY.test(d.day))
+    .map((d) => ({
+      day: d.day,
+      requests: num(d.requests),
+      duration: num(d.duration),
+      activeSeconds: num(d.activeSeconds),
+      outbound: num(d.outbound),
+    }))
+    .sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
 }
 
 /**

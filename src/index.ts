@@ -2,6 +2,7 @@ import { gate } from "./auth";
 import { collectAnalytics, collectDurableNamespaces, collectWorkerNames } from "./cloudflare";
 import { readDurableRelays, readProjects, type Env } from "./config";
 import { demoSnapshot } from "./demo";
+import { readDurableHistory, saveDailyDurableUsage } from "./durable-history";
 import { usage, utcWindow, type Snapshot } from "./usage";
 
 const securityHeaders = {
@@ -31,13 +32,17 @@ async function snapshot(env: Env & { CF_ACCOUNT_ID: string; CF_API_TOKEN: string
   const durableRelays = readDurableRelays(env.DURABLE_RELAYS);
   const accountName = env.ACCOUNT_NAME?.trim() || "Cloudflare";
   const { dates, today, resetAt } = utcWindow(now);
-  const [analytics, workerNames, durableNamespaces] = await Promise.all([
+  const [analytics, workerNames, durableNamespaces, durableHistory] = await Promise.all([
     collectAnalytics(env.CF_ACCOUNT_ID, env.CF_API_TOKEN, now, today, dates[0]),
     collectWorkerNames(env.CF_ACCOUNT_ID, env.CF_API_TOKEN),
     collectDurableNamespaces(env.CF_ACCOUNT_ID, env.CF_API_TOKEN),
+    readDurableHistory(env, durableRelays, now).catch(() => {
+      console.warn("Could not read Durable Object history from Turso.");
+      return null;
+    }),
   ]);
   if (Object.values(analytics).every(rows => rows === null)) return null;
-  const data: Snapshot = { mode: "live", accountName, projects, analytics, workerNames, durableNamespaces, durableRelays, now };
+  const data: Snapshot = { mode: "live", accountName, projects, analytics, workerNames, durableNamespaces, durableRelays, durableHistory, now };
   if (!last || now.getTime() >= last.data.now.getTime()) {
     last = { accountId: env.CF_ACCOUNT_ID, data, expiresAt: Math.min(Date.parse(resetAt), now.getTime() + 30_000) };
   }
@@ -45,6 +50,11 @@ async function snapshot(env: Env & { CF_ACCOUNT_ID: string; CF_API_TOKEN: string
 }
 
 export default {
+  async scheduled(event: { scheduledTime: number }, env: Env): Promise<void> {
+    if (env.DEMO_MODE === "true" || (!env.TURSO_DATABASE_URL && !env.TURSO_AUTH_TOKEN)) return;
+    await saveDailyDurableUsage(env, new Date(event.scheduledTime));
+  },
+
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.protocol === "http:" && !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {

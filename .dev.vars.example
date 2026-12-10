@@ -3,3 +3,6 @@ CF_API_TOKEN=your-account-analytics-read-token
 DASHBOARD_PASSWORD=
 # Generate with: openssl rand -hex 32
 DASHBOARD_SESSION_KEY=
+# Optional: Durable Object history
+# TURSO_DATABASE_URL=
+# TURSO_AUTH_TOKEN=

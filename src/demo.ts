@@ -22,6 +22,12 @@ export function demoSnapshot(now: Date): Snapshot {
   ].map(([namespaceId, actionType, requests]) => ({
     dimensions: { namespaceId: String(namespaceId), actionType: String(actionType) }, sum: { requests: Number(requests) },
   }));
+  const relay = { worker: "image-resize-jobs", className: "ResizeRelay", upstream: "Image origin" };
+  const days = dates.slice(0, -1).map((day, index) => {
+    const requests = samples[1].requests[index];
+    const activeSeconds = requests / 2;
+    return { day, requests, activeSeconds, duration: activeSeconds * 0.128, outbound: Math.round(requests / 7) };
+  }).reverse();
 
   return {
     mode: "demo", accountName: "Sample account", now,
@@ -31,7 +37,8 @@ export function demoSnapshot(now: Date): Snapshot {
       { id: "mail-hooks", name: "Mail hooks", workers: ["mail-hooks"], workflows: ["deliver"], d1: [], kv: [], queues: ["mail"] },
     ],
     durableNamespaces: [{ id: "resize-relay", worker: "image-resize-jobs", className: "ResizeRelay" }],
-    durableRelays: [{ worker: "image-resize-jobs", className: "ResizeRelay", upstream: "Image origin" }],
+    durableRelays: [relay],
+    durableHistory: { account: days, relays: [{ ...relay, days }] },
     analytics: {
       workers, history, kv,
       today: [{ sum: { requests: workers.reduce((total, row) => total + row.sum.requests, 0) } }],

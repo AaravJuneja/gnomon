@@ -1,11 +1,16 @@
-import type { Analytics, DurableNamespace, Row } from "./cloudflare";
+import type { Analytics, DurableAnalytics, DurableNamespace, Row } from "./cloudflare";
 import type { DurableRelay, Project } from "./config";
+import type { DurableHistory } from "./durable-history";
 
 export const dayMs = 86_400_000;
 const historyDays = 7;
 
+export function utcMidnight(now: Date) {
+  return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+}
+
 export function utcWindow(now: Date) {
-  const midnight = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const midnight = utcMidnight(now);
   const dates = Array.from({ length: historyDays }, (_, i) =>
     new Date(midnight - (historyDays - i - 1) * dayMs).toISOString().slice(0, 10),
   );
@@ -36,12 +41,18 @@ export interface Snapshot {
   workerNames?: string[];
   durableNamespaces: DurableNamespace[] | null;
   durableRelays: DurableRelay[];
+  durableHistory: DurableHistory | null;
   now: Date;
 }
 
-function durableTotals(analytics: Analytics, ids?: Set<string>) {
+export function durableNamespaceIds(namespaces: DurableNamespace[] | null, { worker, className }: DurableRelay) {
+  if (namespaces === null) return null;
+  return new Set(namespaces.filter(ns => ns.worker === worker && ns.className === className).map(ns => ns.id));
+}
+
+export function durableTotals(analytics: DurableAnalytics, ids?: Set<string>, day?: string) {
   if (ids?.size === 0) return { requests: 0, duration: 0, activeSeconds: 0, outbound: 0 };
-  const keep = (row: Row) => !ids || ids.has(row.dimensions?.namespaceId ?? "");
+  const keep = (row: Row) => (!ids || ids.has(row.dimensions?.namespaceId ?? "")) && (!day || row.dimensions?.date === day);
   const activeTime = sum(analytics.durablePeriodic, "activeTime", keep);
   return {
     // Non-hibernating WebSocket messages are reported separately from invocations.
@@ -125,13 +136,17 @@ export function usage(snapshot: Snapshot, projectId: string | null) {
   const projectNamespaces = durableNamespaces?.filter(namespace => projectWorkers.has(namespace.worker));
   const durableProject = project && projectNamespaces ? durableTotals(analytics, new Set(projectNamespaces.map(namespace => namespace.id))) : undefined;
   const durableRelays = snapshot.durableRelays.filter(relay => !project || projectWorkers.has(relay.worker)).map(relay => {
-    const namespaces = durableNamespaces?.filter(ns => ns.worker === relay.worker && ns.className === relay.className);
-    const state = namespaces === undefined ? "unknown" : namespaces.length ? "deployed" : "not-deployed";
-    const totals = state === "deployed" && namespaces
-      ? durableTotals(analytics, new Set(namespaces.map(namespace => namespace.id)))
+    const ids = durableNamespaceIds(durableNamespaces, relay);
+    const state = ids === null ? "unknown" : ids.size ? "deployed" : "not-deployed";
+    const totals = ids?.size
+      ? durableTotals(analytics, ids)
       : { requests: null, duration: null, activeSeconds: null, outbound: null };
     return { ...relay, state, ...totals };
   });
+  const durableHistory = snapshot.durableHistory && {
+    account: snapshot.durableHistory.account,
+    relays: snapshot.durableHistory.relays.filter(relay => !project || projectWorkers.has(relay.worker)),
+  };
   const metrics = [
     compute,
     resourceMetric("workflows-steps", "Workflow steps", 3_000, "steps", analytics.workflowSteps, "count", "workflowName", project?.workflows),
@@ -176,5 +191,5 @@ export function usage(snapshot: Snapshot, projectId: string | null) {
   ].filter((warning): warning is string => Boolean(warning));
 
   return { mode, generatedAt: now.toISOString(), resetAt, accountName, project: project?.id ?? null,
-    projects, accountRequests, metrics, history, workers, durableRelays, warnings };
+    projects, accountRequests, metrics, history, workers, durableRelays, durableHistory, warnings };
 }

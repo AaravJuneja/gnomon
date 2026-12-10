@@ -19,9 +19,12 @@
       <div class="topbar__inner">
         <a class="brand" href="/" aria-label="Gnomon, Cloudflare Free usage">
           <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-            <circle cx="16" cy="16" r="11" fill="none" stroke="#38383a" stroke-width="4"/>
-            <circle cx="16" cy="16" r="11" fill="none" stroke="#f38020" stroke-width="4" stroke-linecap="round" pathLength="100" stroke-dasharray="62 100" transform="rotate(-90 16 16)"/>
-            <circle cx="5.54" cy="12.6" r="2.6" fill="#faae40"/>
+            <circle cx="16" cy="16" r="11" fill="none" stroke="#38383a" stroke-width="3.5"/>
+            <circle cx="16" cy="16" r="11" fill="none" stroke="#f38020" stroke-width="3.5" stroke-linecap="round" pathLength="100" stroke-dasharray="62 100" transform="rotate(-90 16 16)"/>
+            <g transform="rotate(288 16 16)">
+              <path d="M16 8.4 17.3 16a1.3 1.3 0 1 1-2.6 0z" fill="#a8a8ab" stroke="#a8a8ab" stroke-width="0.6" stroke-linejoin="round"/>
+              <circle cx="16" cy="5" r="2.6" fill="#faae40" stroke="#0e0e0f" stroke-width="1.2"/>
+            </g>
           </svg>
           <span class="brand__name">Gnomon</span>
           <span class="brand__desc">Cloudflare Free usage</span>
@@ -52,7 +55,23 @@
     <main id="main" class="page" tabindex="-1" aria-busy="true">
       <div id="status" class="sr-only" role="status" aria-live="polite"></div>
       <div id="app">
-        <p class="loading-line">Loading usage from the API</p>
+        <div class="loading" id="usage-loader">
+          <div class="loading__dial">
+            <svg class="loading__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+              <circle cx="16" cy="16" r="11" fill="none" stroke="#38383a" stroke-width="3.5"/>
+              <circle class="mark__arc" cx="16" cy="16" r="11" fill="none" stroke="#f38020" stroke-width="3.5" stroke-linecap="round" pathLength="100" stroke-dasharray="62 100" transform="rotate(-90 16 16)"/>
+              <g class="mark__hand" transform="rotate(288 16 16)">
+                <path d="M16 8.4 17.3 16a1.3 1.3 0 1 1-2.6 0z" fill="#a8a8ab" stroke="#a8a8ab" stroke-width="0.6" stroke-linejoin="round"/>
+                <circle cx="16" cy="5" r="2.6" fill="#faae40" stroke="#0e0e0f" stroke-width="1.2"/>
+              </g>
+            </svg>
+            <p class="loading__text">Loading usage</p>
+          </div>
+          <div class="loading__rows" aria-hidden="true">
+            <div class="loading__row"></div><div class="loading__row"></div><div class="loading__row"></div>
+            <div class="loading__row"></div><div class="loading__row"></div><div class="loading__row"></div>
+          </div>
+        </div>
         <noscript><p class="empty">Gnomon needs JavaScript to read the usage API.</p></noscript>
       </div>
     </main>

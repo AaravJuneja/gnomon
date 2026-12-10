@@ -52,6 +52,22 @@ export function percent(ratio) {
   return `${Math.round(p)}%`;
 }
 
+const gbsFmt = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** GB-s with fixed decimals so table columns line up. */
+export function gbSeconds(n) {
+  if (!isNum(n)) return null;
+  return n > 0 && n < 0.01 ? `<${gbsFmt.format(0.01)}` : gbsFmt.format(n);
+}
+
+/** Cumulative Durable Object active time, which can exceed a day. */
+export function activeTime(seconds) {
+  if (!isNum(seconds)) return null;
+  if (seconds < 60) return `${decimal(seconds)} s`;
+  const remainder = Math.floor(seconds) % 60;
+  return `${duration(seconds * 1000)}${remainder ? ` ${remainder}s` : ''}`;
+}
+
 export function utcClock(ms) {
   return `${clockFmt.format(new Date(ms))} UTC`;
 }

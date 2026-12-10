@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readProjects } from "../src/config";
 import { demoSnapshot } from "../src/demo";
+import { durableDailyRows } from "../src/durable-history";
 import { usage } from "../src/usage";
 
 function sample() {
@@ -84,4 +85,31 @@ test("Durable Object allowances include all namespaces while relay counts follow
   const unlisted = usage(snapshot, "worker:game-broadcast")!;
   expect(unlisted.metrics.find(metric => metric.id === "do-requests")).toMatchObject({ scope: "account", used: 2003 });
   expect(unlisted.durableRelays[0]).toMatchObject({ state: "unknown", requests: null });
+});
+
+test("daily Durable Object records exclude the current UTC day and preserve unavailable metrics", () => {
+  const { durableNamespaces, durableRelays, now } = sample();
+  const dimensions = { namespaceId: "resize-relay", date: "2026-12-30" };
+  const analytics = {
+    durableInvocations: null,
+    durablePeriodic: [
+      { dimensions, sum: { activeTime: 3_500_000, duration: 0.448, inboundWebsocketMsgCount: 9, subrequests: 4 } },
+      { dimensions: { ...dimensions, date: "2026-12-31" }, sum: { subrequests: 99 } },
+    ],
+  };
+  const rows = durableDailyRows(analytics, durableNamespaces, durableRelays, now);
+  expect(rows).toHaveLength(14);
+  expect(rows[0]).toMatchObject({ day: "2026-12-24", requests: null, duration: 0, outbound: 0 });
+  expect(rows.at(-1)).toEqual({
+    day: "2026-12-30", scope: '["image-resize-jobs","ResizeRelay"]', requests: null, duration: 0.448, activeSeconds: 3.5, outbound: 4,
+  });
+  expect(durableDailyRows(analytics, null, durableRelays, now).map(row => row.scope)).toEqual(Array(7).fill("account"));
+});
+
+test("Durable Object history keeps account totals and filters relay histories by project", () => {
+  const snapshot = sample();
+  const account = usage(snapshot, null)!.durableHistory!;
+  expect(account.account[0].day).toBe("2026-12-30");
+  expect(usage(snapshot, "image-relay")!.durableHistory).toEqual(account);
+  expect(usage(snapshot, "status-page")!.durableHistory).toEqual({ account: account.account, relays: [] });
 });

@@ -6,10 +6,14 @@
     "dev": "wrangler dev --ip 127.0.0.1 --infer-origin-from-routes=false --var DEMO_MODE:true",
     "dev:live": "wrangler dev --ip 127.0.0.1 --infer-origin-from-routes=false",
     "deploy": "wrangler deploy",
+    "history:backfill": "bun --env-file=.dev.vars scripts/backfill.ts",
     "check": "tsc --noEmit"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
     "wrangler": "^4.173.0"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0"
   }
 }

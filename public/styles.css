@@ -233,8 +233,8 @@ select {
 }
 
 .brand__mark {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   flex: none;
 }
 
@@ -269,12 +269,13 @@ select {
   height: 13px;
 }
 
-.badge__dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--orange);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--orange) 22%, transparent);
+/* Live is the normal state, so it reads as plain text. Sample data is flagged. */
+.badge--live {
+  height: auto;
+  padding: 0;
+  border: 0;
+  font-weight: 400;
+  color: var(--text-3);
 }
 
 .badge--demo {
@@ -401,11 +402,6 @@ select {
 #app.is-switching {
   opacity: 0.5;
   pointer-events: none;
-}
-
-.loading-line {
-  padding: 40px 0 16px;
-  color: var(--text-3);
 }
 
 .summary {
@@ -577,6 +573,11 @@ select {
 .chip--project {
   color: var(--orange);
   border-color: color-mix(in srgb, var(--orange) 40%, transparent);
+}
+
+.chip--sample {
+  color: var(--tangerine);
+  border-color: color-mix(in srgb, var(--tangerine) 40%, transparent);
 }
 
 .chip--null {
@@ -1009,6 +1010,11 @@ select {
   margin-bottom: 8px;
 }
 
+.relay__today {
+  display: grid;
+  gap: 8px;
+}
+
 .relay__stats {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(136px, 100%), 1fr));
@@ -1021,6 +1027,119 @@ select {
   border-radius: var(--radius);
   color: var(--text-2);
   font-size: 14px;
+}
+
+/* ---------- Durable Object days ---------- */
+
+.days-block {
+  margin-top: 20px;
+}
+
+.relay .days-block {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.days__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-bottom: 10px;
+}
+
+.days__head .block__sub {
+  flex-basis: 100%;
+}
+
+.days__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.days__scroll {
+  overflow-x: auto;
+  border-radius: 4px;
+  /* Edge hint while more columns sit off screen; the local layer covers it at the end. */
+  background:
+    linear-gradient(var(--bg), var(--bg)) right / 20px 100% no-repeat local,
+    linear-gradient(to left, color-mix(in srgb, var(--text) 12%, transparent), transparent) right / 20px 100% no-repeat scroll;
+}
+
+.days__scroll:focus-visible {
+  outline-offset: 4px;
+}
+
+.days__table {
+  min-width: 600px;
+}
+
+.days__table :is(tbody, thead) th,
+.days__table td {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.days__table thead th {
+  padding-top: 0;
+}
+
+.days__table tbody th {
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.days__table tbody th,
+.days__table thead th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--bg);
+}
+
+.days__table tbody tr:hover th {
+  background: var(--bg-raise);
+}
+
+.days__table thead th:not(:first-child) {
+  white-space: nowrap;
+}
+
+.days__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding-left: 8px;
+}
+
+.days__chevron {
+  width: 16px;
+  height: 16px;
+  color: var(--text-3);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .days__chevron {
+    transition: transform 160ms ease;
+  }
+}
+
+.days__toggle.is-open .days__chevron {
+  transform: rotate(180deg);
+}
+
+.days__empty {
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.days__off {
+  margin-top: 20px;
 }
 
 /* ---------- History ---------- */
@@ -1274,49 +1393,97 @@ select {
 
 /* ---------- Loading ---------- */
 
-.skeleton {
+.loading {
   display: grid;
   grid-template-columns: 264px minmax(0, 1fr);
   gap: 48px;
   align-items: center;
-  padding: 32px 0;
-  border-top: 1px solid var(--line);
+  padding: 56px 0 36px;
 }
 
-.skeleton__dial {
-  width: 264px;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  border: 14px solid var(--track);
-  margin: 0;
-  transform: scale(0.75);
+#app:has(noscript p) .loading {
+  display: none;
 }
 
-.skeleton__rows {
+.loading__dial {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+}
+
+.loading__mark {
+  display: block;
+  width: 152px;
+  height: 152px;
+}
+
+.loading__text {
+  font-size: 14px;
+  color: var(--text-2);
+}
+
+.loading__rows {
   display: grid;
   gap: 14px;
 }
 
-.skeleton__row {
+.loading__row {
   height: 14px;
   border-radius: 4px;
   background: #1c1c1e;
 }
 
-.skeleton__row:nth-child(odd) {
+.loading__row:nth-child(odd) {
   width: 70%;
 }
 
+/*
+ * One UTC day per loop: the hand sweeps the dial, usage fills behind it, holds
+ * at the logo's pose, then empties as the hand passes midnight.
+ */
 @media (prefers-reduced-motion: no-preference) {
-  .skeleton__row,
-  .skeleton__dial {
-    animation: breathe 1.6s ease-in-out infinite;
+  .loading__mark .mark__hand {
+    transform-box: view-box;
+    transform-origin: 50% 50%;
+    animation: day-hand 3.2s linear infinite;
+  }
+
+  .loading__mark .mark__arc {
+    animation: day-usage 3.2s linear infinite;
   }
 }
 
-@keyframes breathe {
-  50% {
-    opacity: 0.45;
+@keyframes day-hand {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes day-usage {
+  0% {
+    stroke-dasharray: 0 100;
+    opacity: 0;
+  }
+
+  4% {
+    opacity: 1;
+  }
+
+  80% {
+    stroke-dasharray: 62 100;
+  }
+
+  94% {
+    opacity: 1;
+  }
+
+  100% {
+    stroke-dasharray: 62 100;
+    opacity: 0;
   }
 }
 
@@ -1488,13 +1655,15 @@ kbd:first-child {
     border-left: 0;
   }
 
-  .skeleton {
+  .loading {
     grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
+    gap: 28px;
+    padding-top: 40px;
   }
 
-  .skeleton__rows {
-    width: 100%;
+  .loading__mark {
+    width: 120px;
+    height: 120px;
   }
 
   .share-bar {
