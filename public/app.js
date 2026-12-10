@@ -1,5 +1,5 @@
 import { h, icon } from './js/dom.js';
-import { MINUTE, ago, duration, utcClock, utcStamp } from './js/format.js';
+import { MINUTE, ago, decimal, duration, full, utcClock, utcStamp } from './js/format.js';
 import { COMPUTE_ID, normalize } from './js/model.js';
 import { computeDial, metricRow, updateDayHand } from './js/gauges.js';
 import { historyChart } from './js/history.js';
@@ -244,7 +244,8 @@ function renderData(data) {
   const ctx = { projectSelected, projectName, resetAt: data.resetAt, now };
 
   const compute = data.metrics.find((m) => m.id === COMPUTE_ID) ?? data.metrics[0] ?? null;
-  const others = data.metrics.filter((m) => m !== compute);
+  const durable = data.metrics.filter((m) => m.id.startsWith('do-'));
+  const others = data.metrics.filter((m) => m !== compute && !m.id.startsWith('do-'));
   const computeLimit = compute && compute.id === COMPUTE_ID ? compute.limit : null;
 
   const nodes = [renderSummary(data)];
@@ -273,6 +274,15 @@ function renderData(data) {
     state.introPlayed = true;
   }
 
+  if (durable.length) {
+    nodes.push(section('durable-title', 'Durable Objects', 'Daily Free limits shared by the account.',
+      h('ul', { class: 'metrics durable-quotas' }, durable.map((metric) => metricRow(metric, ctx))),
+      h('p', { class: 'block__sub durable-note' },
+        'Duration is weighted by memory in GB-s. The observed request count includes WebSocket messages before Cloudflare’s metering adjustment.'),
+      data.durableRelays.map(renderRelay),
+    ));
+  }
+
   const historyTitle = projectSelected ? `Daily Worker requests for ${projectName}` : 'Daily Worker requests';
   nodes.push(section('history-title', historyTitle, 'Workflow starts are not included. Days are UTC.',
     data.history === null
@@ -298,6 +308,35 @@ function renderData(data) {
 
   nodes.push(h('div', { class: 'split' }, projectsBlock, workersBlock));
   return nodes;
+}
+
+function renderRelay(relay) {
+  const stateMessage = relay.state === 'not-deployed'
+    ? 'Waiting for the Durable Object namespace to be deployed.'
+    : relay.state !== 'deployed' ? 'Cloudflare namespace inventory is unavailable.' : null;
+  const seconds = relay.activeSeconds;
+  const remainder = seconds === null ? 0 : Math.floor(seconds) % 60;
+  const active = seconds === null ? null : seconds < 60 ? `${decimal(seconds)} s` :
+    `${duration(seconds * 1000)}${remainder ? ` ${remainder}s` : ''}`;
+  const stats = [
+    ['Inbound requests', full(relay.requests)],
+    [`Outbound to ${relay.upstream}`, full(relay.outbound)],
+    ['Active time', active],
+    ['Metered duration', relay.duration === null ? null : `${decimal(relay.duration)} GB-s`],
+  ];
+
+  return h('article', { class: 'relay' },
+    h('div', { class: 'relay__head' },
+      h('h3', { class: 'block__title' }, relay.className),
+      h('span', { class: 'block__sub' }, relay.worker),
+    ),
+    stateMessage ? h('p', { class: 'block__sub' }, stateMessage) : h('dl', { class: 'relay__stats' },
+      stats.map(([label, value]) => h('div', null,
+        h('dt', { class: 'block__sub' }, label),
+        h('dd', { class: value === null ? 'null' : 'num' }, value ?? 'No data'),
+      )),
+    ),
+  );
 }
 
 function render() {

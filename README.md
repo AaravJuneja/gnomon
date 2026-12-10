@@ -15,7 +15,7 @@ Open [localhost:8787](http://localhost:8787). Demo mode uses sample data and nee
 
 ## Connect an account
 
-1. Create a [custom API token](https://developers.cloudflare.com/analytics/graphql-api/getting-started/authentication/api-token-auth/) scoped to your account. Grant **Account Analytics: Read**. Add **Workers Metadata Read-Only** to list deployed Workers even when they have no recent traffic.
+1. Create a [custom API token](https://developers.cloudflare.com/analytics/graphql-api/getting-started/authentication/api-token-auth/) scoped to your account. Grant **Account Analytics: Read**. Add **Workers Metadata Read-Only** for Worker and Durable Object inventory, including idle resources.
 2. Copy `.dev.vars.example` to `.dev.vars`. Fill in your account ID, token, and dashboard password. Generate a separate `DASHBOARD_SESSION_KEY` with `openssl rand -hex 32`.
 3. Run `bun run dev:live`. Sign in with the dashboard password.
 
@@ -53,12 +53,17 @@ Use Worker and Workflow names and D1, KV, and Queue IDs. CLI inventory: `cf work
 | Usage | Scope |
 | --- | --- |
 | [Worker requests](https://developers.cloudflare.com/workers/platform/limits/#account-plan-limits) and [Workflow starts](https://developers.cloudflare.com/workflows/reference/pricing/) | One shared 100,000 per day allowance. The chart, request failures, and project table show Worker invocations only. |
+| [Durable Objects](https://developers.cloudflare.com/durable-objects/observability/metrics-and-analytics/) | 100,000 requests and 13,000 GB-s per day, separate from Worker requests. Project views attribute namespaces to the Worker that owns them. The dashboard compares observed requests against the limit; Cloudflare applies a 20:1 adjustment to incoming WebSocket messages when metering. |
 | Workflow steps, [D1 rows](https://developers.cloudflare.com/d1/platform/pricing/), [KV operations](https://developers.cloudflare.com/kv/platform/pricing/), and [Queue operations](https://developers.cloudflare.com/queues/platform/pricing/) | Account-wide daily limits, with project usage where resources are mapped. |
 | [Workers AI neurons](https://developers.cloudflare.com/workers-ai/platform/pricing/) | Account-wide daily limit. |
 
 Cloudflare resets these limits at 00:00 UTC. A project uses a share of its account's allowance. Analytics may lag or be sampled, so these are estimates and can differ from enforcement counts. Unavailable metrics are flagged. Standard Worker invocation metrics do not require Workers Logs to be enabled.
 
 The tracker refreshes every five minutes while visible and on demand. The server reuses recent results for up to 30 seconds. If you host it on the account you monitor, its own requests also count toward the account allowance.
+
+### Durable Object relays
+
+Add `{ "worker": "my-worker", "className": "MyRelay", "upstream": "My origin" }` to `DURABLE_RELAYS` in `wrangler.jsonc` to track a relay class. Gnomon finds its namespace automatically. It shows today's inbound requests, outbound subrequests, cumulative active time, and metered duration. The upstream name labels the namespace's outbound total. Cloudflare does not split that total by hostname, so use this label for relays that call a single upstream. These totals are useful for comparing traffic during a controlled test; they do not measure concurrent viewers or time from an upstream update to the browser.
 
 ## Development
 

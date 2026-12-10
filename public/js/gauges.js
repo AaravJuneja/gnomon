@@ -1,5 +1,5 @@
 import { h, s } from './dom.js';
-import { compact, duration, full, percent, utcClock } from './format.js';
+import { compact, decimal, duration, full, percent, utcClock } from './format.js';
 import { dayProgress, pace, readMetric } from './model.js';
 
 const C = 120;
@@ -212,38 +212,41 @@ function ringSvg(view) {
 export function metricRow(metric, { projectSelected, resetAt, now = Date.now() }) {
   const view = readMetric(metric, projectSelected);
   const unit = metric.unit || '';
+  const amount = unit === 'GB-s' ? decimal : compact;
+  const referenceOnly = metric.id === 'do-requests';
+  const level = referenceOnly ? 'none' : view.level;
   const notes = [];
 
   const chip = scopeChip(view.kind === 'project' ? null : view.kind);
   if (chip) notes.push(chip);
-  const status = statusWord(view.level);
-  const p = pace(view.account, view.limit, resetAt, now);
-  if (view.level === 'over') notes.push(h('span', { class: 'status status--over' }, status));
+  const status = statusWord(level);
+  const p = referenceOnly ? null : pace(view.account, view.limit, resetAt, now);
+  if (level === 'over') notes.push(h('span', { class: 'status status--over' }, status));
   else if (p && p.runoutAt) {
-    notes.push(h('span', { class: `status status--${view.level === 'ok' ? 'warn' : view.level}` }, `Runs out about ${utcClock(p.runoutAt)}`));
-  } else if (status) notes.push(h('span', { class: `status status--${view.level}` }, status));
+    notes.push(h('span', { class: `status status--${level === 'ok' ? 'warn' : level}` }, `Runs out about ${utcClock(p.runoutAt)}`));
+  } else if (status) notes.push(h('span', { class: `status status--${level}` }, status));
   if (metric.id === 'workflows') notes.push(h('span', { class: 'quiet' }, 'Counts toward Workers + Workflows'));
 
   let value;
   let detail;
-  const limitText = view.limit !== null ? compact(view.limit) : null;
-  const accountText = view.accountRatio !== null ? percent(view.accountRatio) : compact(view.account);
+  const limitText = view.limit !== null ? amount(view.limit) : null;
+  const accountText = view.accountRatio !== null ? percent(view.accountRatio) : amount(view.account);
   if (view.kind === 'unavailable' || view.primary === null) {
     value = h('span', { class: 'metric__pct null' }, 'No data');
     detail = view.account !== null
       ? `Account ${accountText}`
       : limitText ? `Limit ${limitText} ${unit}` : null;
   } else {
-    value = h('span', { class: 'metric__pct num' }, view.primaryRatio !== null ? percent(view.primaryRatio) : compact(view.primary));
+    value = h('span', { class: 'metric__pct num' }, view.primaryRatio !== null ? percent(view.primaryRatio) : amount(view.primary));
     detail = limitText
-      ? `${compact(view.primary)} of ${limitText} ${unit}`
-      : `${compact(view.primary)} ${unit}`;
+      ? `${amount(view.primary)} of ${limitText} ${unit}`
+      : `${amount(view.primary)} ${unit}`;
     if (view.kind === 'project' && view.account !== null) {
       notes.unshift(h('span', { class: 'quiet' }, `Account ${accountText}`));
     }
   }
 
-  return h('li', { class: `metric level-${view.level} kind-${view.kind}` },
+  return h('li', { class: `metric level-${level} kind-${view.kind}` },
     ringSvg(view),
     h('div', { class: 'metric__main' },
       h('div', { class: 'metric__top' },

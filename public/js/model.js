@@ -57,6 +57,19 @@ export function normalize(raw) {
         .map((w) => ({ name: w.name, requests: num(w.requests), errors: num(w.errors) }))
     : null;
 
+  const durableRelays = Array.isArray(raw.durableRelays)
+    ? raw.durableRelays.filter((relay) => relay && typeof relay.className === 'string').map((relay) => ({
+        worker: str(relay.worker),
+        className: relay.className,
+        upstream: str(relay.upstream),
+        state: str(relay.state),
+        requests: num(relay.requests),
+        duration: num(relay.duration),
+        activeSeconds: num(relay.activeSeconds),
+        outbound: num(relay.outbound),
+      }))
+    : [];
+
   return {
     mode: raw.mode === 'live' ? 'live' : 'demo',
     generatedAt: Number.isFinite(generatedAt) ? generatedAt : now,
@@ -68,6 +81,7 @@ export function normalize(raw) {
     metrics,
     history,
     workers,
+    durableRelays,
     warnings: Array.isArray(raw.warnings) ? raw.warnings.filter((w) => typeof w === 'string' && w.trim()) : [],
   };
 }

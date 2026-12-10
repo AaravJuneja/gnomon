@@ -1,6 +1,6 @@
 import { gate } from "./auth";
-import { collectAnalytics, collectWorkerNames, type Analytics } from "./cloudflare";
-import { readProjects, type Env } from "./config";
+import { collectAnalytics, collectDurableNamespaces, collectWorkerNames } from "./cloudflare";
+import { readDurableRelays, readProjects, type Env } from "./config";
 import { demoSnapshot } from "./demo";
 import { usage, utcWindow, type Snapshot } from "./usage";
 
@@ -21,25 +21,27 @@ function secured(response: Response, method: string) {
   return new Response(method === "HEAD" ? null : response.body, { status: response.status, headers });
 }
 
-let last: { accountId: string; now: Date; analytics: Analytics; workerNames: string[]; expiresAt: number } | undefined;
+let last: { accountId: string; data: Snapshot; expiresAt: number } | undefined;
 
 async function snapshot(env: Env & { CF_ACCOUNT_ID: string; CF_API_TOKEN: string }): Promise<Snapshot | null> {
-  const projects = readProjects(env.PROJECTS);
-  const accountName = env.ACCOUNT_NAME?.trim() || "Cloudflare";
   const now = new Date();
-  if (last?.accountId === env.CF_ACCOUNT_ID && now.getTime() < last.expiresAt) {
-    return { mode: "live", accountName, projects, analytics: last.analytics, workerNames: last.workerNames, now: last.now };
-  }
+  if (last?.accountId === env.CF_ACCOUNT_ID && now.getTime() < last.expiresAt) return last.data;
+
+  const projects = readProjects(env.PROJECTS);
+  const durableRelays = readDurableRelays(env.DURABLE_RELAYS);
+  const accountName = env.ACCOUNT_NAME?.trim() || "Cloudflare";
   const { dates, today, resetAt } = utcWindow(now);
-  const [analytics, workerNames] = await Promise.all([
+  const [analytics, workerNames, durableNamespaces] = await Promise.all([
     collectAnalytics(env.CF_ACCOUNT_ID, env.CF_API_TOKEN, now, today, dates[0]),
     collectWorkerNames(env.CF_ACCOUNT_ID, env.CF_API_TOKEN),
+    collectDurableNamespaces(env.CF_ACCOUNT_ID, env.CF_API_TOKEN),
   ]);
   if (Object.values(analytics).every(rows => rows === null)) return null;
-  if (!last || now.getTime() >= last.now.getTime()) {
-    last = { accountId: env.CF_ACCOUNT_ID, now, analytics, workerNames, expiresAt: Math.min(Date.parse(resetAt), now.getTime() + 30_000) };
+  const data: Snapshot = { mode: "live", accountName, projects, analytics, workerNames, durableNamespaces, durableRelays, now };
+  if (!last || now.getTime() >= last.data.now.getTime()) {
+    last = { accountId: env.CF_ACCOUNT_ID, data, expiresAt: Math.min(Date.parse(resetAt), now.getTime() + 30_000) };
   }
-  return { mode: "live", accountName, projects, analytics, workerNames, now };
+  return data;
 }
 
 export default {

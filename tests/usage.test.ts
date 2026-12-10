@@ -45,3 +45,43 @@ test("a resource cannot be counted in two projects", () => {
     { id: "two", name: "Two", kv: ["shared"] },
   ])).toThrow("assigned more than once");
 });
+
+test("Durable Object allowances include all namespaces while relay counts follow the Worker and class", () => {
+  const snapshot = sample();
+  snapshot.workerNames = ["game-broadcast"];
+  snapshot.durableRelays.push({ worker: "game-broadcast", className: "LiveRelay", upstream: "Live origin" });
+  const pending = usage(snapshot, "worker:game-broadcast")!;
+  expect(pending.durableRelays).toEqual([{
+    worker: "game-broadcast", className: "LiveRelay", upstream: "Live origin", state: "not-deployed",
+    requests: null, duration: null, activeSeconds: null, outbound: null,
+  }]);
+
+  snapshot.durableNamespaces!.push(
+    { id: "live-relay", worker: "game-broadcast", className: "LiveRelay" },
+    { id: "other-relay", worker: "other-worker", className: "LiveRelay" },
+  );
+  snapshot.analytics.durableInvocations!.push(
+    { dimensions: { namespaceId: "live-relay" }, sum: { requests: 42 } },
+    { dimensions: { namespaceId: "other-relay" }, sum: { requests: 7 } },
+  );
+  snapshot.analytics.durablePeriodic!.push(
+    { dimensions: { namespaceId: "live-relay" }, sum: { activeTime: 2_500_000, duration: 0.32, inboundWebsocketMsgCount: 0, subrequests: 6 } },
+    { dimensions: { namespaceId: "other-relay" }, sum: { activeTime: 5_000, duration: 0.00064, inboundWebsocketMsgCount: 20, subrequests: 80 } },
+  );
+
+  const all = usage(snapshot, null)!;
+  expect(all.metrics.find(metric => metric.id === "do-requests")).toMatchObject({ used: 2003, limit: 100_000 });
+  expect(all.metrics.find(metric => metric.id === "do-duration")?.used).toBeCloseTo(161.47264, 7);
+
+  const selected = usage(snapshot, "worker:game-broadcast")!;
+  expect(selected.metrics.find(metric => metric.id === "do-duration")).toMatchObject({ scope: "project", used: 0.32, limit: 13_000 });
+  expect(selected.durableRelays).toEqual([{
+    worker: "game-broadcast", className: "LiveRelay", upstream: "Live origin", state: "deployed",
+    requests: 42, activeSeconds: 2.5, duration: 0.32, outbound: 6,
+  }]);
+
+  snapshot.durableNamespaces = null;
+  const unlisted = usage(snapshot, "worker:game-broadcast")!;
+  expect(unlisted.metrics.find(metric => metric.id === "do-requests")).toMatchObject({ scope: "account", used: 2003 });
+  expect(unlisted.durableRelays[0]).toMatchObject({ state: "unknown", requests: null });
+});

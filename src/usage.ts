@@ -1,5 +1,5 @@
-import type { Analytics, Row } from "./cloudflare";
-import type { Project } from "./config";
+import type { Analytics, DurableNamespace, Row } from "./cloudflare";
+import type { DurableRelay, Project } from "./config";
 
 export const dayMs = 86_400_000;
 const historyDays = 7;
@@ -12,7 +12,7 @@ export function utcWindow(now: Date) {
   return { dates, today: dates[historyDays - 1], resetAt: new Date(midnight + dayMs).toISOString() };
 }
 
-function sum(rows: Row[] | null, field: string, keep: (row: Row) => boolean = () => true): number | null {
+function sum(rows: Row[] | null, field: string, keep: (row: Row) => boolean = () => true, { precise = false } = {}): number | null {
   if (rows === null) return null;
   let total = 0;
   for (const row of rows) {
@@ -21,7 +21,7 @@ function sum(rows: Row[] | null, field: string, keep: (row: Row) => boolean = ()
     if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
     total += value;
   }
-  return Math.round(total);
+  return precise ? total : Math.round(total);
 }
 
 function add(first: number | null, second: number | null) {
@@ -34,7 +34,22 @@ export interface Snapshot {
   projects: Project[];
   analytics: Analytics;
   workerNames?: string[];
+  durableNamespaces: DurableNamespace[] | null;
+  durableRelays: DurableRelay[];
   now: Date;
+}
+
+function durableTotals(analytics: Analytics, ids?: Set<string>) {
+  if (ids?.size === 0) return { requests: 0, duration: 0, activeSeconds: 0, outbound: 0 };
+  const keep = (row: Row) => !ids || ids.has(row.dimensions?.namespaceId ?? "");
+  const activeTime = sum(analytics.durablePeriodic, "activeTime", keep);
+  return {
+    // Non-hibernating WebSocket messages are reported separately from invocations.
+    requests: add(sum(analytics.durableInvocations, "requests", keep), sum(analytics.durablePeriodic, "inboundWebsocketMsgCount", keep)),
+    duration: sum(analytics.durablePeriodic, "duration", keep, { precise: true }),
+    activeSeconds: activeTime === null ? null : activeTime / 1_000_000,
+    outbound: sum(analytics.durablePeriodic, "subrequests", keep),
+  };
 }
 
 function availableProjects({ projects, analytics, workerNames }: Snapshot): Project[] {
@@ -59,7 +74,7 @@ interface Metric {
 }
 
 export function usage(snapshot: Snapshot, projectId: string | null) {
-  const { mode, accountName, analytics, now } = snapshot;
+  const { mode, accountName, analytics, now, durableNamespaces } = snapshot;
   const { dates, today, resetAt } = utcWindow(now);
   const available = availableProjects(snapshot);
   const project = available.find(candidate => candidate.id === projectId);
@@ -105,6 +120,18 @@ export function usage(snapshot: Snapshot, projectId: string | null) {
     add(accountRequests, starts ?? 0),
     !project ? undefined : starts === null ? projectRequests : projectStarts === undefined ? undefined : add(projectRequests, projectStarts),
   );
+  const durableAccount = durableTotals(analytics);
+  const projectWorkers = new Set(project?.workers);
+  const projectNamespaces = durableNamespaces?.filter(namespace => projectWorkers.has(namespace.worker));
+  const durableProject = project && projectNamespaces ? durableTotals(analytics, new Set(projectNamespaces.map(namespace => namespace.id))) : undefined;
+  const durableRelays = snapshot.durableRelays.filter(relay => !project || projectWorkers.has(relay.worker)).map(relay => {
+    const namespaces = durableNamespaces?.filter(ns => ns.worker === relay.worker && ns.className === relay.className);
+    const state = namespaces === undefined ? "unknown" : namespaces.length ? "deployed" : "not-deployed";
+    const totals = state === "deployed" && namespaces
+      ? durableTotals(analytics, new Set(namespaces.map(namespace => namespace.id)))
+      : { requests: null, duration: null, activeSeconds: null, outbound: null };
+    return { ...relay, state, ...totals };
+  });
   const metrics = [
     compute,
     resourceMetric("workflows-steps", "Workflow steps", 3_000, "steps", analytics.workflowSteps, "count", "workflowName", project?.workflows),
@@ -115,6 +142,8 @@ export function usage(snapshot: Snapshot, projectId: string | null) {
         analytics.kv, "requests", "namespaceId", project?.kv, action)),
     resourceMetric("queues", "Queue operations", 10_000, "operations", analytics.queues, "billableOperations", "queueId", project?.queues),
     makeMetric("ai", "Workers AI", 10_000, "neurons", sum(analytics.ai, "totalNeurons")),
+    makeMetric("do-requests", "Observed requests", 100_000, "requests", durableAccount.requests, durableProject?.requests),
+    makeMetric("do-duration", "Metered duration", 13_000, "GB-s", durableAccount.duration, durableProject?.duration),
   ];
 
   const matches = project ? matchesWorkers(project.workers) : () => true;
@@ -142,8 +171,10 @@ export function usage(snapshot: Snapshot, projectId: string | null) {
     analytics.kv === null && "KV usage is unavailable.",
     analytics.queues === null && "Queues usage is unavailable.",
     analytics.ai === null && "Workers AI usage is unavailable.",
+    durableAccount.requests === null && "Durable Object request totals are unavailable.",
+    durableAccount.duration === null && "Durable Object duration is unavailable.",
   ].filter((warning): warning is string => Boolean(warning));
 
   return { mode, generatedAt: now.toISOString(), resetAt, accountName, project: project?.id ?? null,
-    projects, accountRequests, metrics, history, workers, warnings };
+    projects, accountRequests, metrics, history, workers, durableRelays, warnings };
 }

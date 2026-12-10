@@ -2,6 +2,7 @@ export const resourceKinds = ["workers", "workflows", "d1", "kv", "queues"] as c
 type ResourceKind = (typeof resourceKinds)[number];
 
 export type Project = { id: string; name: string } & Partial<Record<ResourceKind, string[]>>;
+export type DurableRelay = { worker: string; className: string; upstream: string };
 
 export interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -13,6 +14,22 @@ export interface Env {
   DEMO_MODE?: string;
   ACCOUNT_NAME?: string;
   PROJECTS?: unknown;
+  DURABLE_RELAYS?: unknown;
+}
+
+export function readDurableRelays(value: unknown): DurableRelay[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error("DURABLE_RELAYS must be an array.");
+
+  return value.map((entry: unknown) => {
+    if (!entry || typeof entry !== "object") throw new Error("Invalid relay in DURABLE_RELAYS.");
+    const { worker, className, upstream } = entry as Record<string, unknown>;
+    if (typeof worker !== "string" || typeof className !== "string" || typeof upstream !== "string" ||
+        !worker.trim() || !className.trim() || !upstream.trim()) {
+      throw new Error("Each durable relay needs a Worker, class name, and upstream label.");
+    }
+    return { worker: worker.trim(), className: className.trim(), upstream: upstream.trim() };
+  });
 }
 
 export function readProjects(value: unknown): Project[] {

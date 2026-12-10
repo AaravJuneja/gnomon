@@ -18,6 +18,9 @@
   ],
   "vars": {
     "ACCOUNT_NAME": "Cloudflare",
-    "PROJECTS": []
+    "PROJECTS": [],
+    "DURABLE_RELAYS": [
+      { "worker": "flagfall", "className": "SesseLive", "upstream": "Sesse" }
+    ]
   }
 }

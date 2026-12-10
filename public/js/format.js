@@ -3,6 +3,7 @@ export const HOUR = 60 * MINUTE;
 export const DAY = 24 * HOUR;
 
 const fullFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
+const decimalFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 });
 const compactFmt = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
 const dayFmt = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const longDayFmt = new Intl.DateTimeFormat(undefined, {
@@ -27,6 +28,11 @@ export const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
 export function full(n) {
   return isNum(n) ? fullFmt.format(n) : null;
+}
+
+export function decimal(n) {
+  if (!isNum(n)) return null;
+  return n > 0 && n < 0.001 ? `<${decimalFmt.format(0.001)}` : decimalFmt.format(n);
 }
 
 /** Full digits below 10,000 so small counts stay exact, compact above. */

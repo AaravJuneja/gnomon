@@ -30,6 +30,8 @@ export function demoSnapshot(now: Date): Snapshot {
       { id: "status-page", name: "Status page", workers: ["status-page"], workflows: [], d1: ["status"], kv: ["status"], queues: [] },
       { id: "mail-hooks", name: "Mail hooks", workers: ["mail-hooks"], workflows: ["deliver"], d1: [], kv: [], queues: ["mail"] },
     ],
+    durableNamespaces: [{ id: "resize-relay", worker: "image-resize-jobs", className: "ResizeRelay" }],
+    durableRelays: [{ worker: "image-resize-jobs", className: "ResizeRelay", upstream: "Image origin" }],
     analytics: {
       workers, history, kv,
       today: [{ sum: { requests: workers.reduce((total, row) => total + row.sum.requests, 0) } }],
@@ -44,6 +46,10 @@ export function demoSnapshot(now: Date): Snapshot {
         { dimensions: { queueId: "mail" }, sum: { billableOperations: 921 } },
       ],
       ai: [{ sum: { totalNeurons: 632 } }],
+      durableInvocations: [{ dimensions: { namespaceId: "resize-relay" }, sum: { requests: 1934 } }],
+      durablePeriodic: [{ dimensions: { namespaceId: "resize-relay" }, sum: {
+        activeTime: 1_259_000_000, duration: 161.152, inboundWebsocketMsgCount: 0, subrequests: 268,
+      } }],
     },
   };
 }

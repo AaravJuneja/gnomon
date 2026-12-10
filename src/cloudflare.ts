@@ -23,6 +23,8 @@ const datasets = {
   kv: { node: "kvOperationsAdaptiveGroups", fields: "dimensions { namespaceId actionType } sum { requests }" },
   queues: { node: "queueMessageOperationsAdaptiveGroups", fields: "dimensions { queueId } sum { billableOperations }" },
   ai: { node: "aiInferenceAdaptiveGroups", fields: "sum { totalNeurons }", aggregate: true },
+  durableInvocations: { node: "durableObjectsInvocationsAdaptiveGroups", fields: "dimensions { namespaceId } sum { requests }" },
+  durablePeriodic: { node: "durableObjectsPeriodicGroups", fields: "dimensions { namespaceId } sum { duration activeTime subrequests inboundWebsocketMsgCount }" },
 } satisfies Record<string, Dataset>;
 
 type RawAnalytics = Record<keyof typeof datasets, Row[] | null>;
@@ -71,21 +73,41 @@ export async function collectAnalytics(accountId: string, token: string, now: Da
   };
 }
 
-export async function collectWorkerNames(accountId: string, token: string): Promise<string[]> {
-  // The Free plan allows at most 100 Workers. Analytics still works without script inventory access.
+async function collectInventory<T>(accountId: string, token: string, path: string, pageSize: number): Promise<T[] | null> {
   try {
-    const response = await fetch(`${api}/accounts/${accountId}/workers/workers?per_page=100`, {
+    const response = await fetch(`${api}/accounts/${accountId}/${path}?per_page=${pageSize}`, {
       redirect: "manual",
       signal: AbortSignal.timeout(5000),
       headers: { Authorization: `Bearer ${token}` },
     });
     if (!response.ok) {
       await response.body?.cancel();
-      return [];
+      return null;
     }
-    const data = await response.json() as { result?: { name?: string }[] };
-    return data.result?.flatMap(worker => worker.name ? [worker.name] : []) ?? [];
+    const data = await response.json() as { result?: T[]; result_info?: { total_count?: number } };
+    if (!Array.isArray(data.result) || (data.result_info?.total_count ?? 0) > data.result.length) return null;
+    return data.result;
   } catch {
-    return [];
+    return null;
   }
+}
+
+export async function collectWorkerNames(accountId: string, token: string): Promise<string[]> {
+  const workers = await collectInventory<{ name?: string }>(accountId, token, "workers/workers", 100);
+  return workers?.flatMap(worker => worker.name ? [worker.name] : []) ?? [];
+}
+
+export interface DurableNamespace {
+  id: string;
+  worker: string;
+  className: string;
+}
+
+export async function collectDurableNamespaces(accountId: string, token: string): Promise<DurableNamespace[] | null> {
+  const namespaces = await collectInventory<{ id?: string; script?: string; class?: string }>(
+    accountId, token, "workers/durable_objects/namespaces", 1000,
+  );
+  return namespaces?.flatMap(ns => ns.id && ns.script && ns.class
+    ? [{ id: ns.id, worker: ns.script, className: ns.class }]
+    : []) ?? null;
 }
