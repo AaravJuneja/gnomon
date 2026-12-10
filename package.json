@@ -1,0 +1,15 @@
+{
+  "name": "cloudflare-free-usage",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --ip 127.0.0.1 --var DEMO_MODE:true",
+    "dev:live": "wrangler dev --ip 127.0.0.1",
+    "deploy": "wrangler deploy",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "wrangler": "^4.173.0"
+  }
+}

@@ -1,0 +1,141 @@
+import { DAY, HOUR, isNum } from './format.js';
+
+const num = (v) => (isNum(v) ? v : null);
+const str = (v, fallback = '') => (typeof v === 'string' ? v : fallback);
+const SCOPES = new Set(['project', 'account', 'unavailable']);
+
+export const COMPUTE_ID = 'workers';
+
+/** Coerce an API payload into a shape the renderer can trust. */
+export function normalize(raw) {
+  if (!raw || typeof raw !== 'object') throw new Error('The usage API returned an unreadable response.');
+
+  const generatedAt = Date.parse(raw.generatedAt);
+  const now = Date.now();
+  const fallbackReset = Date.UTC(
+    new Date(now).getUTCFullYear(),
+    new Date(now).getUTCMonth(),
+    new Date(now).getUTCDate() + 1,
+  );
+  const resetAt = Date.parse(raw.resetAt);
+
+  const projects = Array.isArray(raw.projects)
+    ? raw.projects
+        .filter((p) => p && typeof p.id === 'string')
+        .map((p) => ({
+          id: p.id,
+          name: str(p.name) || p.id,
+          requests: num(p.requests),
+          errors: num(p.errors),
+        }))
+    : [];
+
+  const metrics = Array.isArray(raw.metrics)
+    ? raw.metrics
+        .filter((m) => m && typeof m.id === 'string')
+        .map((m) => ({
+          id: m.id,
+          label: str(m.label) || m.id,
+          used: num(m.used),
+          accountUsed: num(m.accountUsed),
+          limit: num(m.limit),
+          unit: str(m.unit),
+          scope: SCOPES.has(m.scope) ? m.scope : 'unavailable',
+        }))
+    : [];
+
+  const history = Array.isArray(raw.history)
+    ? raw.history
+        .filter((d) => d && typeof d.date === 'string')
+        .map((d) => ({ date: d.date, requests: num(d.requests) }))
+        .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+    : null;
+
+  const workers = Array.isArray(raw.workers)
+    ? raw.workers
+        .filter((w) => w && typeof w.name === 'string')
+        .map((w) => ({ name: w.name, requests: num(w.requests), errors: num(w.errors) }))
+    : null;
+
+  return {
+    mode: raw.mode === 'live' ? 'live' : 'demo',
+    generatedAt: Number.isFinite(generatedAt) ? generatedAt : now,
+    resetAt: Number.isFinite(resetAt) ? resetAt : fallbackReset,
+    accountName: str(raw.accountName),
+    project: typeof raw.project === 'string' && raw.project ? raw.project : null,
+    projects,
+    accountRequests: num(raw.accountRequests),
+    metrics,
+    history,
+    workers,
+    warnings: Array.isArray(raw.warnings) ? raw.warnings.filter((w) => typeof w === 'string' && w.trim()) : [],
+  };
+}
+
+/**
+ * What a gauge should draw for a metric in the current view.
+ * `primary` is the number the view is about, `account` the shared total.
+ */
+export function readMetric(metric, projectSelected) {
+  const limit = isNum(metric.limit) && metric.limit > 0 ? metric.limit : null;
+  const account = metric.accountUsed ?? (metric.scope === 'account' ? metric.used : null);
+  let primary = null;
+  let kind;
+
+  if (!projectSelected) {
+    kind = 'account';
+    primary = metric.used ?? account;
+  } else if (metric.scope === 'project') {
+    kind = 'project';
+    primary = metric.used;
+  } else if (metric.scope === 'account') {
+    kind = 'account-only';
+    primary = metric.used ?? account;
+  } else {
+    kind = 'unavailable';
+    primary = null;
+  }
+
+  const ratio = (v) => (limit !== null && isNum(v) ? v / limit : null);
+  const accountRatio = ratio(account);
+  return {
+    kind,
+    limit,
+    primary,
+    primaryRatio: ratio(primary),
+    account,
+    accountRatio,
+    level: levelFor(accountRatio),
+  };
+}
+
+/** Quota pressure is always judged on the shared account total. */
+export function levelFor(ratio) {
+  if (!isNum(ratio)) return 'none';
+  if (ratio >= 1) return 'over';
+  if (ratio >= 0.9) return 'critical';
+  if (ratio >= 0.75) return 'warn';
+  return 'ok';
+}
+
+export function dayProgress(resetAt, now = Date.now()) {
+  const start = resetAt - DAY;
+  return Math.min(1, Math.max(0, (now - start) / DAY));
+}
+
+/** Linear projection of the shared total to the next reset. */
+export function pace(accountUsed, limit, resetAt, now = Date.now()) {
+  if (!isNum(accountUsed) || !isNum(limit) || limit <= 0) return null;
+  const start = resetAt - DAY;
+  const elapsed = now - start;
+  if (elapsed < HOUR || elapsed > DAY) return null;
+  if (accountUsed >= limit) return { reached: true, ratio: accountUsed / limit, runoutAt: null };
+  const rate = accountUsed / elapsed;
+  if (rate <= 0) return { reached: false, ratio: 0, runoutAt: null };
+  const runoutAt = start + limit / rate;
+  return {
+    reached: false,
+    ratio: (rate * DAY) / limit,
+    runoutAt: runoutAt < resetAt ? runoutAt : null,
+  };
+}
