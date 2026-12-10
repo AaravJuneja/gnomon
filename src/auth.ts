@@ -2,7 +2,9 @@ import type { Env } from "./config";
 
 const sessionSeconds = 7 * 24 * 60 * 60;
 const text = new TextEncoder();
-const signInAssets = new Set(["/styles.css", "/favicon.svg", "/fonts/atkinson-hyperlegible-next-latin.woff2"]);
+const iconPath = "/favicon.svg";
+const iconUrl = `${iconPath}?v=2`;
+const signInAssets = new Set(["/styles.css", iconPath, "/fonts/atkinson-hyperlegible-next-latin.woff2"]);
 
 function projectQuery(url: URL) {
   const project = url.searchParams.get("project");
@@ -15,10 +17,10 @@ function signInPage(url: URL, status = 200, message?: string) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sign in | Gnomon</title>
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="${iconUrl}" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
   <main class="signin">
-    <img src="/favicon.svg" alt="" width="32" height="32">
+    <img src="${iconUrl}" alt="" width="40" height="40">
     <h1>Gnomon</h1>
     <p>Sign in to view Cloudflare usage.</p>
     <form method="post" action="/login${projectQuery(url)}">

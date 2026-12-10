@@ -226,20 +226,18 @@ select {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   text-decoration: none;
   border-radius: 6px;
   min-width: 0;
 }
 
 .brand__mark {
-  width: 26px;
-  height: 26px;
   flex: none;
 }
 
 .brand__name {
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 650;
   letter-spacing: -0.01em;
 }
@@ -1438,51 +1436,32 @@ select {
 }
 
 /*
- * One UTC day per loop: the hand sweeps the dial, usage fills behind it, holds
- * at the logo's pose, then empties as the hand passes midnight.
+ * One UTC day per loop: usage sweeps clockwise from the midnight gap, holds at
+ * the logo's frame, then empties at the next midnight. The gnomon stays put.
  */
 @media (prefers-reduced-motion: no-preference) {
-  .loading__mark .mark__hand {
-    transform-box: view-box;
-    transform-origin: 50% 50%;
-    animation: day-hand 3.2s linear infinite;
-  }
-
   .loading__mark .mark__arc {
-    animation: day-usage 3.2s linear infinite;
-  }
-}
-
-@keyframes day-hand {
-  from {
-    transform: rotate(0deg);
-  }
-
-  to {
-    transform: rotate(360deg);
+    animation: day-usage 3.2s cubic-bezier(0.4, 0, 0.3, 1) infinite;
   }
 }
 
 @keyframes day-usage {
   0% {
     stroke-dasharray: 0 100;
-    opacity: 0;
-  }
-
-  4% {
     opacity: 1;
   }
 
-  80% {
-    stroke-dasharray: 62 100;
+  60% {
+    stroke-dasharray: 55.1 100;
   }
 
-  94% {
+  88% {
+    stroke-dasharray: 55.1 100;
     opacity: 1;
   }
 
   100% {
-    stroke-dasharray: 62 100;
+    stroke-dasharray: 55.1 100;
     opacity: 0;
   }
 }
