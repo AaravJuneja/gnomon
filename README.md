@@ -1,8 +1,10 @@
-# Gnomon
+<p align="center">
+  <img src="docs/dashboard.webp" width="100%" alt="Gnomon's demo dashboard showing its daily allowance dial, reset time, and other quota meters" />
+</p>
 
 A small dashboard for Cloudflare Free limits. See today's usage and UTC reset, seven days of Worker requests, and which projects are using the shared allowance.
 
-Runs on one Worker with static assets. The core tracker needs no database, billing APIs, or paid services. [Daily Durable Object history](#keep-daily-durable-object-history) is optional: it stores past days in a Turso database from a daily cron trigger, which does nothing until the database is set.
+Runs on one Worker with static assets. The core tracker needs no database, billing APIs, or paid services. Connect Turso for [daily Durable Object history](#keep-daily-durable-object-history).
 
 ## Try it
 
