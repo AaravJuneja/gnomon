@@ -21,10 +21,10 @@ Open [localhost:8787](http://localhost:8787). Demo mode uses sample data and nee
 2. Copy `.dev.vars.example` to `.dev.vars`. Fill in your account ID, token, and dashboard password. Generate a separate `DASHBOARD_SESSION_KEY` with `openssl rand -hex 32`.
 3. Run `bun run dev:live`. Sign in with the dashboard password.
 
-To host it on Cloudflare, use the same secrets file with Wrangler. Only use a trusted local file, since Wrangler uploads its contents as secrets.
+To host it on Cloudflare, use the same secrets file with `cf`. Only use a trusted local file, since `cf` uploads its contents as secrets.
 
 ```sh
-bunx wrangler login
+bun run cf auth login
 bun run deploy --secrets-file .dev.vars
 ```
 
@@ -32,7 +32,7 @@ The dashboard and API require the password in live mode. Keep `.dev.vars` local.
 
 ## Group Workers into projects
 
-Each Worker appears as its own project by default. To group related Workers or attribute other resources, set `PROJECTS` in `wrangler.jsonc` under `vars`:
+Each Worker appears as its own project by default. To group related Workers or attribute other resources, set `PROJECTS` in `cloudflare.config.ts` under `worker.env` as a `bindings.json()` value:
 
 ```jsonc
 "PROJECTS": [
@@ -65,7 +65,7 @@ The tracker refreshes every five minutes while visible and on demand. The server
 
 ### Durable Object relays
 
-Add `{ "worker": "my-worker", "className": "MyRelay", "upstream": "My origin" }` to `DURABLE_RELAYS` in `wrangler.jsonc` to track a relay class. Gnomon finds its namespace automatically. It shows today's inbound requests, outbound subrequests, cumulative active time, and metered duration. The upstream name labels the namespace's outbound total. Cloudflare does not split that total by hostname, so use this label for relays that call a single upstream. These totals are useful for comparing traffic during a controlled test; they do not measure concurrent viewers or time from an upstream update to the browser.
+Add `{ "worker": "my-worker", "className": "MyRelay", "upstream": "My origin" }` to `DURABLE_RELAYS` in `cloudflare.config.ts` to track a relay class. Gnomon finds its namespace automatically. It shows today's inbound requests, outbound subrequests, cumulative active time, and metered duration. The upstream name labels the namespace's outbound total. Cloudflare does not split that total by hostname, so use this label for relays that call a single upstream. These totals are useful for comparing traffic during a controlled test; they do not measure concurrent viewers or time from an upstream update to the browser.
 
 With history enabled, each relay card also lists its past days below today's counters.
 
@@ -93,7 +93,7 @@ Gnomon can store one row per completed UTC day in a [Turso Cloud](https://docs.t
    turso db tokens create gnomon-usage -p durable_daily:data_read,data_add,data_update
    ```
 
-4. Add the URL as `TURSO_DATABASE_URL` and the token as `TURSO_AUTH_TOKEN` in `.dev.vars`. Deploying with `--secrets-file .dev.vars` uploads them as Worker secrets with the rest. To add them to a Worker that is already deployed, run `bunx wrangler secret put TURSO_DATABASE_URL` and `bunx wrangler secret put TURSO_AUTH_TOKEN`.
+4. Add the URL as `TURSO_DATABASE_URL` and the token as `TURSO_AUTH_TOKEN` in `.dev.vars`. Deploying with `--secrets-file .dev.vars` uploads them as Worker secrets with the rest. To add them to a Worker that is already deployed, run `bun run cf workers secrets update TURSO_DATABASE_URL` and `bunx wrangler secret put TURSO_AUTH_TOKEN`.
 
 A cron trigger runs at 02:15 UTC. Each run reads the last 7 completed UTC days from Cloudflare and upserts them, so a missed run catches up and late analytics are corrected. The dashboard shows seven rows by default; select **Show all** to see the rest of the 90-day view. Today stays in the live counters, and rows older than 90 days stay in the database.
 
