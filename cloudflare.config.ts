@@ -1,4 +1,5 @@
 import { bindings, defineConfig, triggers } from "cf/config";
+import { durableRelays } from "./src/config.ts";
 
 export default defineConfig(({ mode }) => ({
 	worker: {
@@ -27,13 +28,7 @@ export default defineConfig(({ mode }) => ({
 			DEMO_MODE: mode === "demo" ? bindings.text("true") : undefined,
 			ACCOUNT_NAME: bindings.text("Cloudflare"),
 			PROJECTS: bindings.json([]),
-			DURABLE_RELAYS: bindings.json([
-				{
-					worker: "flagfall",
-					className: "SesseLive",
-					upstream: "Sesse",
-				},
-			]),
+			DURABLE_RELAYS: bindings.json(durableRelays),
 			LOGIN_ATTEMPTS: bindings.rateLimit({
 				namespace: "160925318",
 				simple: {

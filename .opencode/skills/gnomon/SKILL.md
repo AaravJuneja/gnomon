@@ -47,4 +47,4 @@ Null means no data. Zero means the query succeeded and saw no activity. Cloudfla
 - **Secrets:** keep the ignored `.dev.vars` private. Use it only for the local credential or the authorized `cf` deploy.
 - **History:** the cron runs at 02:15 UTC and upserts the last 7 complete days. To fill gaps, run `bun run history:backfill`. Add `--all` for every complete day Cloudflare still retains, which is about 90 days.
 - **Changes:** run `bun run check` and `bun test` first. Deploy with `bun run deploy --secrets-file .dev.vars`, then verify the live site. Commit with Conventional Commits and push to `main`.
-- **Relays:** add tracked classes to `DURABLE_RELAYS` in `cloudflare.config.ts` as `{ worker, className, upstream }`. Namespaces are discovered automatically.
+- **Relays:** add tracked classes to `durableRelays` in `src/config.ts` as `{ worker, className, upstream }`. Namespaces are discovered automatically.

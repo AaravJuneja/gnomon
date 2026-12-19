@@ -65,7 +65,7 @@ The tracker refreshes every five minutes while visible and on demand. The server
 
 ### Durable Object relays
 
-Add `{ "worker": "my-worker", "className": "MyRelay", "upstream": "My origin" }` to `DURABLE_RELAYS` in `cloudflare.config.ts` to track a relay class. Gnomon finds its namespace automatically. It shows today's inbound requests, outbound subrequests, cumulative active time, and metered duration. The upstream name labels the namespace's outbound total. Cloudflare does not split that total by hostname, so use this label for relays that call a single upstream. These totals are useful for comparing traffic during a controlled test; they do not measure concurrent viewers or time from an upstream update to the browser.
+Add `{ "worker": "my-worker", "className": "MyRelay", "upstream": "My origin" }` to `durableRelays` in `src/config.ts` to track a relay class in the Worker and in manual backfills. Gnomon finds its namespace automatically. It shows today's inbound requests, outbound subrequests, cumulative active time, and metered duration. The upstream name labels the namespace's outbound total. Cloudflare does not split that total by hostname, so use this label for relays that call a single upstream. These totals are useful for comparing traffic during a controlled test; they do not measure concurrent viewers or time from an upstream update to the browser.
 
 With history enabled, each relay card also lists its past days below today's counters.
 

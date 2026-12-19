@@ -4,6 +4,10 @@ type ResourceKind = (typeof resourceKinds)[number];
 export type Project = { id: string; name: string } & Partial<Record<ResourceKind, string[]>>;
 export type DurableRelay = { worker: string; className: string; upstream: string };
 
+export const durableRelays = [
+  { worker: "flagfall", className: "SesseLive", upstream: "Sesse" },
+] satisfies DurableRelay[];
+
 export interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   CF_ACCOUNT_ID?: string;
