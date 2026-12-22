@@ -35,19 +35,27 @@ type RawAnalytics = Record<keyof typeof datasets, Row[] | null>;
 export type Analytics = Omit<RawAnalytics, "workflowEvents"> & Record<"workflowStarts" | "workflowSteps", Row[] | null>;
 export type DurableAnalytics = Pick<Analytics, keyof typeof durableDatasets>;
 
-async function collectRows(dataset: Dataset, accountId: string, token: string, start: string, end: string): Promise<Row[] | null> {
-  const limit = dataset.aggregate ? 1 : rowLimit;
-  const query = `query Usage($account: string!, $start: Time!, $end: Time!) {
+type DatasetQuery = Dataset & { start: string };
+
+function queryRows(queries: [string, DatasetQuery][], accountId: string, token: string, end: string) {
+  const query = `query Usage($account: string!, $end: Time!) {
     viewer { accounts(filter: {accountTag: $account}) {
-      rows: ${dataset.node}(limit: ${limit}, filter: {datetime_geq: $start, datetime_lt: $end}) {
-        ${dataset.fields}
-      }
+      ${queries.map(([key, { node, fields, aggregate, start }]) =>
+        `${key}: ${node}(limit: ${aggregate ? 1 : rowLimit}, filter: {datetime_geq: "${start}", datetime_lt: $end}) { ${fields} }`).join("\n      ")}
     } }
   }`;
+  return queryAccount<Record<string, Row[]>>(query, token, { account: accountId, end });
+}
 
-  const account = await queryAccount<{ rows?: Row[] }>(query, token, { account: accountId, start, end });
-  const rows = account?.rows;
-  return Array.isArray(rows) && rows.length < rowLimit ? rows : null;
+async function collectRows(queries: Record<string, DatasetQuery>, accountId: string, token: string, end: string): Promise<Record<string, Row[] | null>> {
+  const entries = Object.entries(queries);
+  // One failing dataset fails the whole query, so ask for each separately to keep the rest.
+  const account = await queryRows(entries, accountId, token, end) ??
+    Object.assign({}, ...await Promise.all(entries.map(entry => queryRows([entry], accountId, token, end)))) as Record<string, Row[]>;
+  return Object.fromEntries(entries.map(([key]) => {
+    const rows = account[key];
+    return [key, Array.isArray(rows) && rows.length < rowLimit ? rows : null];
+  }));
 }
 
 async function queryAccount<T>(query: string, token: string, variables: Record<string, string>): Promise<T | null> {
@@ -74,11 +82,9 @@ async function queryAccount<T>(query: string, token: string, variables: Record<s
 }
 
 export async function collectAnalytics(accountId: string, token: string, now: Date, today: string, historyStart: string): Promise<Analytics> {
-  const results = await Promise.all(Object.entries(datasets).map(async ([key, dataset]) => {
-    const start = `${"history" in dataset ? historyStart : today}T00:00:00.000Z`;
-    return [key, await collectRows(dataset, accountId, token, start, now.toISOString())];
-  }));
-  const { workflowEvents, ...analytics } = Object.fromEntries(results) as RawAnalytics;
+  const queries = Object.fromEntries(Object.entries(datasets).map(([key, dataset]) =>
+    [key, { ...dataset, start: `${"history" in dataset ? historyStart : today}T00:00:00.000Z` }]));
+  const { workflowEvents, ...analytics } = await collectRows(queries, accountId, token, now.toISOString()) as RawAnalytics;
   return {
     ...analytics,
     workflowStarts: workflowEvents?.filter(row => row.dimensions?.eventType === "WORKFLOW_START") ?? null,
@@ -87,11 +93,10 @@ export async function collectAnalytics(accountId: string, token: string, now: Da
 }
 
 export async function collectDurableDays(accountId: string, token: string, start: string, end: string): Promise<DurableAnalytics> {
-  const results = await Promise.all(Object.entries(durableDatasets).map(async ([key, dataset]) => {
-    const rows = await collectRows(dataset, accountId, token, start, end);
-    return [key, rows?.every(row => row.dimensions?.namespaceId && row.dimensions.date) ? rows : null];
-  }));
-  return Object.fromEntries(results) as DurableAnalytics;
+  const queries = Object.fromEntries(Object.entries(durableDatasets).map(([key, dataset]) => [key, { ...dataset, start }]));
+  const results = await collectRows(queries, accountId, token, end);
+  return Object.fromEntries(Object.entries(results).map(([key, rows]) =>
+    [key, rows?.every(row => row.dimensions?.namespaceId && row.dimensions.date) ? rows : null])) as DurableAnalytics;
 }
 
 export async function durableHistoryLimits(accountId: string, token: string) {
@@ -135,9 +140,9 @@ async function collectInventory<T>(accountId: string, token: string, path: strin
   }
 }
 
-export async function collectWorkerNames(accountId: string, token: string): Promise<string[]> {
+export async function collectWorkerNames(accountId: string, token: string): Promise<string[] | null> {
   const workers = await collectInventory<{ name?: string }>(accountId, token, "workers/workers", 100);
-  return workers?.flatMap(worker => worker.name ? [worker.name] : []) ?? [];
+  return workers?.flatMap(worker => worker.name ? [worker.name] : []) ?? null;
 }
 
 export interface DurableNamespace {

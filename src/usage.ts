@@ -38,7 +38,7 @@ export interface Snapshot {
   accountName: string;
   projects: Project[];
   analytics: Analytics;
-  workerNames?: string[];
+  workerNames?: string[] | null;
   durableNamespaces: DurableNamespace[] | null;
   durableRelays: DurableRelay[];
   durableHistory: DurableHistory | null;

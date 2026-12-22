@@ -16,10 +16,30 @@ function error(status: number, message: string, headers: Record<string, string> 
   return Response.json({ error: message }, { status, headers: { ...securityHeaders, ...headers } });
 }
 
-function secured(response: Response, method: string) {
+function secured(response: Response, method: string, cacheControl = securityHeaders["Cache-Control"]) {
   const headers = new Headers(response.headers);
   for (const [name, value] of Object.entries(securityHeaders)) headers.set(name, value);
+  headers.set("Cache-Control", cacheControl);
   return new Response(method === "HEAD" ? null : response.body, { status: response.status, headers });
+}
+
+function assetCacheControl(pathname: string, status: number) {
+  if (status !== 200 && status !== 304) return undefined;
+  // Rename the font or bump the favicon's ?v= when its content changes.
+  return pathname.startsWith("/fonts/") || pathname === "/favicon.svg"
+    ? "private, max-age=31536000, immutable"
+    : "private, no-cache";
+}
+
+const reused = new Map<string, { value: unknown; expiresAt: number }>();
+
+/** Keep slow lookups that rarely change. A null result is a failure, so it is tried again. */
+async function reuse<T>(key: string, now: number, expiresAt: number, load: () => Promise<T | null>): Promise<T | null> {
+  const saved = reused.get(key);
+  if (saved && now < saved.expiresAt) return saved.value as T;
+  const value = await load();
+  if (value !== null) reused.set(key, { value, expiresAt });
+  return value;
 }
 
 let last: { accountId: string; data: Snapshot; expiresAt: number } | undefined;
@@ -32,11 +52,14 @@ async function snapshot(env: Env & { CF_ACCOUNT_ID: string; CF_API_TOKEN: string
   const durableRelays = readDurableRelays(env.DURABLE_RELAYS);
   const accountName = env.ACCOUNT_NAME?.trim() || "Cloudflare";
   const { dates, today, resetAt } = utcWindow(now);
+  const reuseUntil = Math.min(Date.parse(resetAt), now.getTime() + 10 * 60_000);
+  const lookup = <T>(name: string, load: () => Promise<T | null>) =>
+    reuse(`${name}:${env.CF_ACCOUNT_ID}`, now.getTime(), reuseUntil, load);
   const [analytics, workerNames, durableNamespaces, durableHistory] = await Promise.all([
     collectAnalytics(env.CF_ACCOUNT_ID, env.CF_API_TOKEN, now, today, dates[0]),
-    collectWorkerNames(env.CF_ACCOUNT_ID, env.CF_API_TOKEN),
-    collectDurableNamespaces(env.CF_ACCOUNT_ID, env.CF_API_TOKEN),
-    readDurableHistory(env, durableRelays, now).catch(() => {
+    lookup("workers", () => collectWorkerNames(env.CF_ACCOUNT_ID, env.CF_API_TOKEN)),
+    lookup("namespaces", () => collectDurableNamespaces(env.CF_ACCOUNT_ID, env.CF_API_TOKEN)),
+    lookup("history", () => readDurableHistory(env, durableRelays, now)).catch(() => {
       console.warn("Could not read Durable Object history from Turso.");
       return null;
     }),
@@ -94,6 +117,7 @@ export default {
       return error(404, "Endpoint not found.");
     } else {
       response = await env.ASSETS.fetch(request);
+      return secured(response, request.method, assetCacheControl(url.pathname, response.status));
     }
 
     return secured(response, request.method);

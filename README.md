@@ -8,8 +8,10 @@ Runs on one Worker with static assets. The core tracker needs no database, billi
 
 ## Try it
 
+Use the project-local `cf` 1.3.0 and Wrangler 4.176.2 tools installed from `bun.lock`.
+
 ```sh
-bun install
+bun install --frozen-lockfile
 bun run dev
 ```
 
@@ -61,7 +63,7 @@ Use Worker and Workflow names and D1, KV, and Queue IDs. CLI inventory: `cf work
 
 Cloudflare resets these limits at 00:00 UTC. A project uses a share of its account's allowance. Analytics may lag or be sampled, so these are estimates and can differ from enforcement counts. Unavailable metrics are flagged. Standard Worker invocation metrics do not require Workers Logs to be enabled.
 
-The tracker refreshes every five minutes while visible and on demand. The server reuses recent results for up to 30 seconds. If you host it on the account you monitor, its own requests also count toward the account allowance.
+The tracker refreshes every five minutes while visible and on demand. The server reuses recent results for up to 30 seconds, and Worker inventory, Durable Object namespaces, and stored history for up to 10 minutes. If you host it on the account you monitor, its own requests also count toward the account allowance.
 
 ### Durable Object relays
 
