@@ -11,7 +11,7 @@ Use [live Gnomon](https://gnomon.squeakyfiddlepro.me/) as the source for account
 
 Daily limits reset at 00:00 UTC. Usage is observed analytics and can lag enforcement. For work that adds traffic, check the relevant account-wide metric and its limit. D1 has 5 million rows read and 100,000 rows written per day.
 
-- **Dashboard:** use `browser-control` with the existing signed-in browser. Select **All projects** for shared headroom, or choose a project to see its usage. Durable Object history is under **Account, past days** or the relay's **Past days**. **Show all** expands to 90 days.
+- **Dashboard:** use Browse with the existing signed-in browser. Select **All projects** for shared headroom, or choose a project to see its usage. Durable Object history is under **Account, past days** or the relay's **Past days**. **Show all** expands to 90 days.
 - **Hosted API:** `GET /api/usage` returns `generatedAt`, `resetAt`, and `metrics[]` with `id`, `used`, `accountUsed`, `limit`, and `scope`. Use `accountUsed` to check shared headroom, even when viewing a project. For project data, use `/api/usage?project=<id>` with an ID from `projects[]`. Sign in once per session. Login is limited to 5 attempts per minute. Keep the dashboard password and session cookie out of output.
 
   Example: check D1 on the hosted API from the repository root. `.dev.vars` supplies only the login credential.
@@ -46,5 +46,7 @@ Null means no data. Zero means the query succeeded and saw no activity. Cloudfla
 
 - **Secrets:** keep the ignored `.dev.vars` private. Use it only for the local credential or the authorized `cf` deploy.
 - **History:** the cron runs at 02:15 UTC and upserts the last 7 complete days. To fill gaps, run `bun run history:backfill`. Add `--all` for every complete day Cloudflare still retains, which is about 90 days.
-- **Changes:** run `bun run check` and `bun test` first. Deploy with `bun run deploy --secrets-file .dev.vars`, then verify the live site. Commit with Conventional Commits and push to `main`.
+- **Changes:** run `bun run check` and `bun test` first. Commit, push or deploy only when the user explicitly authorizes that action. Authorization for one does not imply the others.
+- **Git:** use Conventional Commits and push to `main` when authorized.
+- **Deployment:** for an authorized deployment, run `bun run deploy --secrets-file .dev.vars`, then verify the live site.
 - **Relays:** add tracked classes to `durableRelays` in `src/config.ts` as `{ worker, className, upstream }`. Namespaces are discovered automatically.
